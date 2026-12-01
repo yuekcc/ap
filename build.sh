@@ -4,7 +4,8 @@ set -eux
 version=$(odin version)
 echo "odin: $version"
 
-FLAGS=(-o:speed)
+# FLAGS=(-o:speed)
+FLAGS=()
 
 # #load_directory("dist") 在编译期读取，前端构建必须先于 odin build。
 # dist 不提交进仓库，缺少它时无法编译 ap-web。
