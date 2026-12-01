@@ -133,7 +133,7 @@ SSE 帧格式固定为：
 
 ```text
 event: ap
-data: {"v":1,"seq":7,"ts":...,"type":"message_update","delta":{"text":"..."}}
+data: {"v":2,"seq":7,"ts":...,"type":"message_update","delta":{"text":"..."}}
 id: 42
 
 ```
@@ -229,7 +229,6 @@ main.js ──► controller.js ──► store.js ──► render.js / alien-s
 - 对话栏底色 `--bg`，标题行是「对话」标签加「打开文件管理器」「打开终端」两个图标按钮，下面依次是「新对话」按钮（outline：1px `--accent-line` 描边、透明底、图标与文字居中）和按时间分组的对话列表。
 - 对话正文栏是 `grid-template-rows: auto minmax(0, 1fr) auto`：标题行（标题 + 刷新 + 累计 token）、消息区（唯一滚动容器）、录入框。
 - token 用量的悬停提示带上模型、agent 和输入/输出/缓存/推理分项，模型名不再单独占一个 chip。
-- 消息区上方单独一行、右对齐的小胶囊显示本会话最近一次 `write_file` / `edit_file` 的 `file_path`，只显示文件名，点击复制完整路径；没有改写文件时整行不占高度。
 - 系统色与形状收敛成 `--bg-grouped`、`--fill`、`--separator`、`--accent`、`--radius-*` 等自定义属性。改主题只改这些变量，不在选择器里散写颜色。
 - 强调色用 systemBlue `#007aff`；用户消息是纯色填充的 iMessage 气泡（18px 圆角，右下角 4px），助手文本保持正文色。
 - 交互只保留 120ms 的背景色淡入和聚焦色淡入；运行中脉冲与减少动态偏好下的禁用沿用原语义。
@@ -311,7 +310,7 @@ ap-web [--port 8417] [--host 127.0.0.1] [--web-root <dir>]
 | `--max-steps <n>` | 空 | 传给 `ap --max-steps`，必须是正整数 |
 | `--max-tokens <n>` | 空 | 传给 `ap --max-tokens`，必须是正整数 |
 | `--cwd <dir>` | 启动目录 | 初始工作目录。传了就 `chdir`，并作为默认 project |
-| `-c`, `--continue` | 关 | 启动时恢复当前 project 最近的根 session |
+| `-c`, `--continue` | 关 | 启动时恢复当前 project 最近的 session |
 | `-s`, `--session <id>` | 空 | 恢复指定 session。transcript 不存在时返回 2 |
 | `-h`, `--help` | – | 显示帮助 |
 | `--version` | – | 显示版本 |

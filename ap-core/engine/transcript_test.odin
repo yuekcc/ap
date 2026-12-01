@@ -37,9 +37,6 @@ test_transcript_append_read_roundtrip :: proc(t: ^testing.T) {
 		model = "m",
 		provider = PROVIDER_NAME,
 		agent_name = "general",
-		agent_depth = 0,
-		parent_session_id = nil,
-		parent_tool_call_id = nil,
 		resumed_from = nil,
 	}
 	testing.expect_value(t, transcript_append(&store, start).kind, Error_Kind.None)
@@ -68,7 +65,7 @@ test_transcript_append_read_roundtrip :: proc(t: ^testing.T) {
 	testing.expect_value(t, uerr, nil)
 	testing.expect_value(t, parsed.session_id, "sess-1")
 	testing.expect_value(t, parsed.content, "system")
-	testing.expect_value(t, events[0].v, 1)
+	testing.expect_value(t, events[0].v, SCHEMA_VERSION)
 	testing.expect_value(t, events[0].type, "session_start")
 }
 
@@ -127,7 +124,7 @@ test_transcript_skips_unknown_and_rejects_future_version :: proc(t: ^testing.T) 
 
 	test_write_file(
 		store.path,
-		fmt.tprintf("%s%s\n", test_read_file(store.path), `{"v":2,"seq":10,"ts":1,"type":"session_end","reason":"exit"}`),
+		fmt.tprintf("%s%s\n", test_read_file(store.path), `{"v":99,"seq":10,"ts":1,"type":"session_end","reason":"exit"}`),
 	)
 	_, rerr2 := transcript_read_all(project, "sess-unknown")
 	testing.expect_value(t, rerr2.kind, Error_Kind.Usage)

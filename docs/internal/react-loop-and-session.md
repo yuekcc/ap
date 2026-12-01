@@ -34,7 +34,7 @@ user_message
 - 每个事件写入后立即 flush。完整事件永不改写。
 - 恢复前唯一允许的物理改动是截掉崩溃留下的不完整尾行。该尾行没有换行结尾，从未成为完整事件。
 - 文件行序就是读取顺序。`seq` 由写入方从 0 开始递增。恢复时新事件取已有最大 `seq` + 1。读取方不校验连续性，也不按 `seq` 重排。
-- `v` 是 schema 版本，当前为 1。已知事件类型的 `v` 大于 1 时恢复失败。未知 `type` 跳过。
+- `v` 是 schema 版本，当前为 2。已知事件类型的 `v` 大于 2 时恢复失败。未知 `type` 跳过。
 - 非最后一条非空行无法解析为 JSON 对象或缺 `type` 时，恢复失败。最后一条非空行损坏时忽略并 warning，不截掉该行。
 - 超过 `blob_threshold_bytes` 的文本、工具参数、工具结果和 system prompt 写入 blob。事件保存 sha256 引用与字节数。blob 必须先落盘并 fsync，再追加引用它的事件。blob 的布局与读取见 [tools.md](tools.md)。
 - transcript 是唯一事实来源。只在内存里的对话内容不允许存在。流式增量只用于展示，不进入恢复。
@@ -45,7 +45,7 @@ user_message
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `v` | int | schema 版本，当前为 1 |
+| `v` | int | schema 版本，当前为 2 |
 | `seq` | int | 本 session 内递增，新 session 从 0 开始 |
 | `ts` | int | unix 毫秒时间戳 |
 | `type` | string | 事件类型 |
@@ -85,9 +85,6 @@ user_message
 | `model` | string | 冻结的模型 id |
 | `provider` | string | 固定为 `openai-chat-completions` |
 | `agent_name` | string | agent 标签 |
-| `agent_depth` | int | 子代理深度 |
-| `parent_session_id` | string 或 null | 父 session，仅子代理非空 |
-| `parent_tool_call_id` | string 或 null | 父进程中的 `task` 调用，仅子代理非空 |
 | `resumed_from` | string 或 null | 新 session 为 null，恢复指向自身，fork 指向源 |
 | `tools` | array 或 null | 冻结的生效工具列表 |
 
@@ -221,7 +218,7 @@ assistant 消息只在开始与结束时落盘。流式增量只用于展示，�
 
 1. 每个实际开始执行的 tool call 各有一条 start 与一条 end，按 `tool_call_id` 配对。未开始的 call 没有事件。
 2. `exit_code` 只有 `bash` 写。非 0 退出仍是 `ok: true`。
-3. `metadata` 由工具决定。`task` 写入 `child_session_id`、`stop_reason`、`usage`、`duration_ms`。其它工具为 `null`。
+3. `metadata` 当前固定为 `null`；保留给宿主扩展，内置工具不写。
 4. 工具结果 blob 写入失败时写 `ok: false`、`content: null`、`error: "failed to persist output blob"`，循环继续。
 5. 工具结果图片 blob 写入失败时写 `ok: false`、`content: null`、`images: null`、`error: "failed to persist image blob"`，循环继续。
 6. 取消时写 `ok: false`、`error: "cancelled"`、`content: null`。
@@ -271,25 +268,24 @@ assistant 消息只在开始与结束时落盘。流式增量只用于展示，�
 
 ## 恢复
 
-1. `-s <id>` 在当前项目内查找指定 session。`-c` 选择最近修改的根 session。`--fork-session` 必须与 `-s` 或 `-c` 连用。参数细节见 [cli-and-config.md](cli-and-config.md)。
+1. `-s <id>` 在当前项目内查找指定 session。`-c` 选择最近修改的 session。`--fork-session` 必须与 `-s` 或 `-c` 连用。参数细节见 [cli-and-config.md](cli-and-config.md)。
 2. 找不到文件时按用法错误退出 2。上级目录不在当前项目时同样找不到。
 3. 读取前截掉没有换行结尾的尾行。随后按文件行序读取全部事件。
 4. 若最后一条事件不是 `session_end`，追加一条 warning，提示上次异常退出。
-5. 最后一个 `session_start` 决定冻结值：system prompt、`model`、`provider`、`agent_name`、`agent_depth`、`cwd`、`tools`。恢复不重新读取 `$AP_CONFIG/SYSTEM.md`，不重新解析 agent 文件，不重新扫描技能与记忆。
-6. `--model` 或 `--agent` 与冻结值不同时 warning 并忽略。SDK 传入的 base prompt、prompt sections、工具集覆盖、父链参数同样只 warning。
+5. 最后一个 `session_start` 决定冻结值：system prompt、`model`、`provider`、`agent_name`、`cwd`、`tools`。恢复不重新读取 `$AP_CONFIG/SYSTEM.md`，不重新解析 agent 文件，不重新扫描技能与记忆。
+6. `--model` 或 `--agent` 与冻结值不同时 warning 并忽略。SDK 传入的 base prompt、prompt sections、工具集覆盖同样只 warning。
 7. `max_steps` 与 `max_tokens` 不在 `session_start` 中冻结。恢复时取本次配置或命令行值。
 8. 冻结工具在当前注册表中不存在时跳过并 warning，不终止 session。
 9. system prompt 的 blob 缺失或损坏时，session 打开失败并退出 2。消息、参数或工具结果的 blob 缺失时，第一个 step 的上下文组装失败，写 `error(scope=session)` 与 `session_end(reason=error)`，退出 2。
 10. 未闭合的 tool call 在投影时删除，不写修复事件。投影规则见 [context-management.md](context-management.md)。
-11. 恢复以追加方式继续写同一文件。新 `session_start` 的 `session_id` 不变，`resumed_from` 指向自身，父链与深度沿用冻结值，`seq` 继续递增。随后才开始新 turn。
-12. 子代理 session 与根 session 一样可以用 `-s` 打开。`parent_session_id` 与 `parent_tool_call_id` 用于展示层级，不改变恢复规则。
-13. 恢复不会重新调用 LLM，不会重新执行工具，也不会生成摘要。
+11. 恢复以追加方式继续写同一文件。新 `session_start` 的 `session_id` 不变，`resumed_from` 指向自身，`seq` 继续递增。随后才开始新 turn。
+12. 恢复不会重新调用 LLM，不会重新执行工具，也不会生成摘要。
 
 ## fork
 
 1. 新建 `session_id`。
 2. 先按读取规则校验源 transcript，再把最后一个换行之前的内容复制到同项目目录的新文件。末尾没有换行的半行不进入 fork。
-3. 追加新的 `session_start`：新 `session_id`，`resumed_from` 为源 id，`parent_session_id` 与 `parent_tool_call_id` 为 null，`agent_depth` 为 0。
+3. 追加新的 `session_start`：新 `session_id`，`resumed_from` 为源 id。
 4. `content`、`model`、`provider`、`agent_name`、`cwd`、`tools` 沿用源 `session_start`。
 5. `seq` 从源文件最大 `seq` + 1 继续。
 6. blob 不复制，按 sha256 共享。源 transcript 保持不变。

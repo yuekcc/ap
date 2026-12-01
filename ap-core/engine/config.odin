@@ -1,7 +1,7 @@
 package engine
 
 // SDK 设置只包含 agent 运行时机制相关的字段。
-// 工具超时、最大捕获字节、子代理深度属于应用层工具配置。
+// 工具超时、最大捕获字节与图片上限属于应用层工具配置。
 Settings :: struct {
 	model:                string,
 	base_url:             string,

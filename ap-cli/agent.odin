@@ -209,12 +209,7 @@ agent_has_tool :: proc(def: Agent_Def, name: string) -> bool {
 }
 
 // 白名单规则：agent 定义 tools: > 全部已注册工具。
-// task 在 agent_depth >= max_agent_depth 时从生效集合移除。
-resolve_agent_tools :: proc(
-	def: Agent_Def,
-	registry: ^tool.Registry,
-	agent_depth, max_agent_depth: int,
-) -> ([]string, Error) {
+resolve_agent_tools :: proc(def: Agent_Def, registry: ^tool.Registry) -> ([]string, Error) {
 	declared := def.tools
 	if !def.tools_explicit {
 		declared = tool.registry_names(registry)
@@ -223,12 +218,5 @@ resolve_agent_tools :: proc(
 	if !platform.is_ok(serr) {
 		return nil, make_error(.Usage, "%s", serr.message)
 	}
-	active := make([dynamic]string, 0, len(selected))
-	for name in selected {
-		if name == "task" && agent_depth >= max_agent_depth {
-			continue
-		}
-		append(&active, name)
-	}
-	return active[:], ok_error()
+	return selected, ok_error()
 }

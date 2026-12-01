@@ -225,7 +225,7 @@ console_turn_end :: proc(c: ^Console, stop_reason: string) {
 	console_ensure_line_start(c)
 }
 
-// 进度回调：text 模式下 .Line 是子代理输出与重试提示，.Block 已由事件渲染替代。
+// 进度回调：text 模式下 .Line 是重试提示，.Block 已由事件渲染替代。
 console_progress_line :: proc(c: ^Console, line: string) {
 	if len(line) == 0 {
 		return

@@ -14,7 +14,7 @@ Odin 没有 Go 的 `internal` 机制。同仓库的相对 `import` 永远可达�
 | `cmd/ap-tray/` | `main` | 入口，调用 `aptray.run()`（Windows 专用） |
 | `cmd/magi-cli/` | `main` | 入口，调用 `magi.run(os.args)` |
 | `ap-cli/` | `apcli` | CLI adapter 与组装根：argv、环境发现、`settings.json(c)`、agent 定义、prompt sections、输出格式、退出码、信号 |
-| `ap-cli/tools/` | `aptools` | 五个内置工具、`Tool_Config`、进程树清理、子代理启动 |
+| `ap-cli/tools/` | `aptools` | 两个内置工具、`Tool_Config` 与进程树清理 |
 | `ap-cli/skills/` | `apskills` | 技能发现、frontmatter 解析、提示词块与 `--list-skills` 简表 |
 | `ap-core/` | `apcore` | SDK 门面：`Config`、`Env`、会话生命周期、日志入口 |
 | `ap-core/engine/` | `engine` | session、loop、provider、sse、context、budget、handoff、transcript、errors、prompts |
@@ -120,4 +120,4 @@ odin build cmd/ap-tui -out:<tmp> -export-dependencies:json -export-dependencies-
 
 - [architecture.md](architecture.md)：模块职责、依赖方向、进程与内存契约
 - [README.md](README.md)：规格入口、术语与文档地图
-- [tools.md](tools.md)：五个内置工具的参数与边界
+- [tools.md](tools.md)：两个内置工具的参数与边界

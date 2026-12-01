@@ -3,7 +3,7 @@ package protocol
 // transcript / stream-json 共用的协议常量与信封结构。
 // 这个包只依赖 core，不放任何本地包逻辑。
 
-SCHEMA_VERSION :: 1
+SCHEMA_VERSION :: 2
 PROVIDER_NAME :: "openai-chat-completions"
 
 // transcript/stream 事件的公共信封字段。

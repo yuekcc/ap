@@ -1,7 +1,7 @@
 # ap-web 界面 v3：三栏工作台
 
 > 设计稿：[v3.png](v3.png)（Excalidraw 场景，标注为红色）
-> 状态：已实现（v3）。定稿行为已同步到 [../internal/web.md](../internal/web.md) 与 [../11-web.md](../11-web.md)。
+> 状态：已实现（v3），定稿行为已同步到 [../internal/web.md](../internal/web.md) 与 [../11-web.md](../11-web.md)。后续版本删除了 `write_file` / `edit_file` 工具，「当前修改的文件」指示随之移除；本文相关描述只作为设计记录保留。
 > 影响范围：只改 `ap-web` 前端。HTTP API、SSE 帧格式、transcript 和 `ap` 本体不动。
 > 实现补充：三栏布局不变，视图层已从 Alpine.js 迁移到 alien-signals + 原生 DOM，见 [../internal/proposals/web-alien-signals.md](../internal/proposals/web-alien-signals.md)。
 

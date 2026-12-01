@@ -13,7 +13,6 @@ import {
 	PANEL_MAX_W,
 	PANEL_MIN_W,
 	clampPanelWidth,
-	fileName,
 	groupSessionsByTime,
 	formatTokenCount,
 	parseSplitPrefs,
@@ -25,7 +24,6 @@ import {
 	sessionTitle,
 	sortProjects,
 	sortSessions,
-	toolFilePath,
 	truncateUtf8,
 	usageDetailText,
 	usageFrom,
@@ -98,13 +96,6 @@ test("对话列表按时段分组成今天 / 昨天 / 7天内 / 更早", () => {
 		groupSessionsByTime([{ session_id: "only", ts: at(16) }], now).length,
 		1,
 	);
-});
-
-test("「当前修改的文件」只显示最后一段路径", () => {
-	assert.equal(fileName("z:/projects/ap/ap-web/index.html"), "index.html");
-	assert.equal(fileName("C:\\Users\\me\\main.odin"), "main.odin");
-	assert.equal(fileName("main.odin"), "main.odin");
-	assert.equal(fileName(""), "");
 });
 
 test("列表排序在最近活动与名称之间切换，且不改动入参数组", () => {
@@ -192,29 +183,6 @@ test("token chip 的悬停提示带上模型、agent 与各分项", () => {
 	// 还没有 config 时只显示已到的分项，不伪造模型名。
 	assert.equal(usageDetailText({ total_tokens: 7 }, null), "合计 7");
 	assert.equal(usageDetailText(null, { model: "  " }), "");
-});
-
-test("写文件的工具记住被改写的路径", () => {
-	const start = ev("tool_execution_start", {
-		tool_call_id: "t1",
-		name: "write_file",
-		args: { file_path: "ap-web/index.html" },
-	});
-	const path = toolFilePath(start);
-	assert.equal(path, "ap-web/index.html");
-
-	let state = applyEvent(createState(), start);
-	assert.equal(state.items.at(-1).path, "ap-web/index.html");
-
-	// 只读工具不记路径，避免「当前修改的文件」被读操作覆盖。
-	const read = ev("tool_execution_start", {
-		tool_call_id: "t2",
-		name: "read_file",
-		args: { file_path: "ap-web/styles.css" },
-	});
-	assert.equal(toolFilePath(read), "");
-	state = applyEvent(state, read);
-	assert.equal(state.items.at(-1).path, "");
 });
 
 test("formatArgs 对齐 ap-tui：键排序、字符串不加引号、整体限 240 字节", () => {

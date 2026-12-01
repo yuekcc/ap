@@ -41,7 +41,6 @@ $AP_CONFIG/
 | tool call | 模型要求执行工具的请求 |
 | 工具 | ap 在本地执行的动作，例如读文件、写文件、跑 bash |
 | blob | 内容寻址的大块数据文件，按 sha256 引用 |
-| 子代理 | 由 `task` 启动、有独立 session 的 ap 进程 |
 | 技能 | 放在 `SKILL.md` 里的 Markdown 指令包 |
 | 代理 | 预设的提示词和工具白名单，定义文件在 `agents/` |
 | handoff | 把当前上下文交给新会话时生成的交接文档 |

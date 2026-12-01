@@ -333,7 +333,7 @@ run_child :: proc(opts: Run_Options) -> Run_Result {
 	if child.job != 0 {
 		platform.register_job(child.job)
 		// 子进程已经结束：没有残留后代就立刻归还句柄，长 session 里不能每次
-		// bash/task 调用都泄漏一个 Job；还有后台进程时留给退出前的 cleanup_jobs。
+		// bash 调用返回后可能还有后台进程；留给退出前的 cleanup_jobs。
 		platform.release_job(child.job)
 	}
 	result.stdout = stdout_buf[:]

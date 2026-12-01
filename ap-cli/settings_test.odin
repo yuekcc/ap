@@ -1,7 +1,6 @@
 package apcli
 
 import apcore "../ap-core"
-import aptools "tools"
 import "core:fmt"
 import "core:os"
 import "core:strings"
@@ -30,8 +29,6 @@ test_settings_defaults_and_defaults_file :: proc(t: ^testing.T) {
 	testing.expect_value(t, loaded.sdk.max_tokens, 65536)
 	testing.expect_value(t, loaded.sdk.context_window_tokens, 1048576)
 	testing.expect_value(t, loaded.sdk.stream_include_usage, true)
-	testing.expect_value(t, loaded.tool.config_dir, dir)
-	testing.expect_value(t, loaded.tool.max_agent_depth, 1)
 	testing.expect_value(t, loaded.tool.tool_timeout_ms, 120000)
 	testing.expect_value(t, loaded.tool.max_capture_bytes, 67108864)
 	testing.expect_value(t, loaded.tool.image_input, false)
@@ -44,11 +41,10 @@ test_settings_tool_fields_are_split_out :: proc(t: ^testing.T) {
 	defer os.remove_all(dir)
 	settings_write_file(
 		fmt.tprintf("%s/settings.json", dir),
-		`{"model":"m","api_key":"k","max_agent_depth":3,"tool_timeout_ms":5000,"max_capture_bytes":1234,"image_input":true,"image_max_bytes":2048}`,
+		`{"model":"m","api_key":"k","tool_timeout_ms":5000,"max_capture_bytes":1234,"image_input":true,"image_max_bytes":2048}`,
 	)
 	loaded, err := load_settings(dir)
 	testing.expect_value(t, err.kind, apcore.Error_Kind.None)
-	testing.expect_value(t, loaded.tool.max_agent_depth, 3)
 	testing.expect_value(t, loaded.tool.tool_timeout_ms, 5000)
 	testing.expect_value(t, loaded.tool.max_capture_bytes, 1234)
 	testing.expect_value(t, loaded.tool.image_input, true)
@@ -162,16 +158,6 @@ test_settings_context_budget_defaults :: proc(t: ^testing.T) {
 	testing.expect_value(t, apcore.DEFAULT_HANDOFF_MAX_TOKENS, 16384)
 	testing.expect_value(t, apcore.HANDOFF_TRIGGER_PERCENT, 90)
 	testing.expect_value(t, apcore.CONTEXT_ELIDE_TARGET_PERCENT, 80)
-}
-
-// 测试用的工具配置：只要 max_agent_depth 有效即可，工具本身用空注册表。
-apcli_test_tool_config :: proc(dir: string) -> aptools.Tool_Config {
-	return {
-		config_dir = dir,
-		tool_timeout_ms = 1000,
-		max_capture_bytes = 4096,
-		max_agent_depth = 1,
-	}
 }
 
 // 预算余量与交接输出上限是新的配置字段：读入、默认值、校验都要钉住。

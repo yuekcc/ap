@@ -86,7 +86,7 @@ registry_init :: proc(tools: []Tool) -> (Registry, Error) {
 }
 
 // 运行环境。所有字段由宿主提供：SDK 不读 argv、不读环境变量、不打开
-// settings.json，也不自己找 bash 或子代理可执行文件。
+// settings.json，也不自己找 bash。
 Config :: struct {
 	// 已解析的配置目录（通常来自 --config-dir / AP_CONFIG / ~/.ap）。
 	config_dir: string,
@@ -118,11 +118,8 @@ Session_Options :: struct {
 	model:               string, // 空 = 用 Settings.model
 	max_steps:           int,    // 0 = 用 Settings.max_steps
 	max_tokens:          int,    // 0 = 用 Settings.max_tokens
-	agent_depth:         int,
 	// false 关闭自动交接（--no-handoff）；manual handoff 不受影响。
 	auto_handoff:        bool,
-	parent_session_id:   Maybe(string),
-	parent_tool_call_id: Maybe(string),
 
 	base_system_prompt: Maybe(string), // 空 = 用 SDK 内置 base
 	prompt_sections:    []string,      // 按顺序 append；空串跳过
@@ -198,10 +195,7 @@ session_request :: proc(env: ^Env, opts: Session_Options) -> Session_Request {
 		model = opts.model,
 		max_steps = opts.max_steps,
 		max_tokens = opts.max_tokens,
-		agent_depth = opts.agent_depth,
 		auto_handoff = opts.auto_handoff,
-		parent_session_id = opts.parent_session_id,
-		parent_tool_call_id = opts.parent_tool_call_id,
 		base_system_prompt = opts.base_system_prompt,
 		prompt_sections = opts.prompt_sections,
 		tools = opts.tools,

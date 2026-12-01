@@ -48,7 +48,7 @@ test_store_forwards_sessions_and_blobs :: proc(t: ^testing.T) {
 	os.make_directory_all(project.blobs_dir)
 
 	transcript :=
-		"{\"v\":1,\"seq\":0,\"ts\":1,\"type\":\"session_start\",\"session_id\":\"ses_1\",\"parent_session_id\":null}\n" +
+		"{\"v\":1,\"seq\":0,\"ts\":1,\"type\":\"session_start\",\"session_id\":\"ses_1\"}\n" +
 		"{\"v\":1,\"seq\":1,\"ts\":2,\"type\":\"user_message\",\"content\":\"hi\"}\n"
 	test_write_file(session_file(project, "ses_1"), transcript)
 

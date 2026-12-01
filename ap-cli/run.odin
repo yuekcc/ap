@@ -125,14 +125,6 @@ run_inner :: proc(args: []string) -> int {
 	// 工具注册表与宿主配置。session 期间 tool_cfg 必须存活。
 	tool_cfg := loaded.tool
 	tool_cfg.bash_path = bash_path
-	tool_cfg.self_exe = platform.resolve_self_exe()
-	tool_cfg.model = loaded.sdk.model
-	tool_cfg.max_steps = loaded.sdk.max_steps
-	if kind == .New {
-		// 恢复 / fork 沿用冻结值，这两个开关只对新 session 及它的子代理生效。
-		tool_cfg.no_agents_md = opts.no_agents_md
-		tool_cfg.no_skills = opts.no_skills
-	}
 	tool_defs := aptools.builtin_tools(&tool_cfg)
 	registry, rerr := apcore.registry_init(tool_defs)
 	if !apcore.is_ok(rerr) {
@@ -161,7 +153,6 @@ run_inner :: proc(args: []string) -> int {
 			config_dir,
 			cwd,
 			home_dir,
-			&tool_cfg,
 			&registry,
 		)
 		if !is_ok(nerr) {
@@ -174,8 +165,6 @@ run_inner :: proc(args: []string) -> int {
 	session_opts := new_opts
 	session_opts.kind = kind
 	session_opts.source_session_id = source_id
-	session_opts.parent_session_id = opts.parent_session_id
-	session_opts.parent_tool_call_id = opts.parent_tool_call_id
 	session_opts.auto_handoff = !opts.no_handoff
 	if kind != .New {
 		// 恢复 / fork 使用冻结 prompt 与工具集；只把显式选项传下去以便 warning。
@@ -183,7 +172,6 @@ run_inner :: proc(args: []string) -> int {
 		session_opts.model = ""
 		session_opts.max_steps = 0
 		session_opts.max_tokens = 0
-		session_opts.agent_depth = 0
 		session_opts.base_system_prompt = nil
 		session_opts.prompt_sections = nil
 		session_opts.tools = nil
@@ -198,9 +186,6 @@ run_inner :: proc(args: []string) -> int {
 		}
 		if value, ok := opts.max_tokens.?; ok {
 			session_opts.max_tokens = value
-		}
-		if value, ok := opts.agent_depth.?; ok {
-			session_opts.agent_depth = value
 		}
 		// tools 保持 nil：恢复时忽略，不应产生显式覆盖 warning。
 	}
@@ -227,16 +212,12 @@ run_inner :: proc(args: []string) -> int {
 		apcore.log_warn("%s", warning)
 	}
 	apcore.log_info(
-		"session %s: %s, model %s, agent %s, depth %d",
+		"session %s: %s, model %s, agent %s",
 		info.session_id,
 		session_kind_label(kind),
 		info.model,
 		info.agent_name,
-		info.agent_depth,
 	)
-	// task 子代理沿用本次 session 实际使用的 model / max_steps。
-	tool_cfg.model = session.model
-	tool_cfg.max_steps = session.max_steps
 
 	cancel: apcore.Cancel_Token
 	// 处理器只在本次 run 的栈帧存活期间触发；显式转换表示有意把地址交给全局。
@@ -444,9 +425,6 @@ open_handoff_session :: proc(
 	out := Handoff_Session{}
 	opts := new_opts
 	opts.kind = .New
-	opts.parent_session_id = nil
-	opts.parent_tool_call_id = nil
-	opts.agent_depth = 0
 
 	session, info, oerr := apcore.session_open(env, opts)
 	if !apcore.is_ok(oerr) {
@@ -573,7 +551,6 @@ build_new_session_opts :: proc(
 	opts: Options,
 	sdk: apcore.Settings,
 	config_dir, cwd, home_dir: string,
-	tool_cfg: ^aptools.Tool_Config,
 	registry: ^apcore.Registry,
 ) -> (apcore.Session_Options, Error) {
 	out := apcore.Session_Options{}
@@ -615,22 +592,15 @@ build_new_session_opts :: proc(
 		skill_section = skills_section_for(cwd)
 	}
 
-	agent_depth := 0
-	if value, ok := opts.agent_depth.?; ok {
-		agent_depth = value
-	}
-	selected, terr := resolve_agent_tools(agent, registry, agent_depth, tool_cfg.max_agent_depth)
+	selected, terr := resolve_agent_tools(agent, registry)
 	if !is_ok(terr) {
 		return out, terr
 	}
 
-	tool_cfg.model = model
-	tool_cfg.max_steps = max_steps
 	out.agent_name = agent.name
 	out.model = model
 	out.max_steps = max_steps
 	out.max_tokens = max_tokens
-	out.agent_depth = agent_depth
 	out.base_system_prompt = base_prompt
 	out.prompt_sections = build_prompt_sections(
 		{

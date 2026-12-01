@@ -16,15 +16,13 @@ import "core:strings"
 // JSONC 宽（单引号字符串、十六进制、NaN/Infinity），这里接受超集而不另写
 // 一个去注释的预处理器。
 
-known_setting_keys := [18]string {
+known_setting_keys := [16]string {
 	"model",
 	"base_url",
 	"api_key",
 	"max_steps",
-	"max_agent_depth",
 	"max_tokens",
 	"tool_timeout_ms",
-	"task_timeout_ms",
 	"llm_timeout_ms",
 	"blob_threshold_bytes",
 	"max_capture_bytes",
@@ -149,13 +147,10 @@ load_settings :: proc(config_dir: string, require_api_key := true) -> (Loaded_Se
 	loaded := Loaded_Settings {
 		sdk = apcore.settings_defaults(),
 		tool = aptools.Tool_Config {
-			config_dir = config_dir,
 			tool_timeout_ms = 120000,
-			task_timeout_ms = 1800000,
 			max_capture_bytes = 67108864,
 			image_input = false,
 			image_max_bytes = 5242880,
-			max_agent_depth = 1,
 		},
 		path = fmt.tprintf("%s/settings.json", config_dir),
 	}
@@ -208,16 +203,10 @@ load_settings :: proc(config_dir: string, require_api_key := true) -> (Loaded_Se
 	if err := json_get_int(obj, loaded.path, "max_steps", &loaded.sdk.max_steps); !apcore.is_ok(err) {
 		return loaded, err
 	}
-	if err := json_get_int(obj, loaded.path, "max_agent_depth", &loaded.tool.max_agent_depth); !apcore.is_ok(err) {
-		return loaded, err
-	}
 	if err := json_get_int(obj, loaded.path, "max_tokens", &loaded.sdk.max_tokens); !apcore.is_ok(err) {
 		return loaded, err
 	}
 	if err := json_get_int(obj, loaded.path, "tool_timeout_ms", &loaded.tool.tool_timeout_ms); !apcore.is_ok(err) {
-		return loaded, err
-	}
-	if err := json_get_int(obj, loaded.path, "task_timeout_ms", &loaded.tool.task_timeout_ms); !apcore.is_ok(err) {
 		return loaded, err
 	}
 	if err := json_get_int(obj, loaded.path, "llm_timeout_ms", &loaded.sdk.llm_timeout_ms); !apcore.is_ok(err) {
@@ -260,14 +249,10 @@ load_settings :: proc(config_dir: string, require_api_key := true) -> (Loaded_Se
 	if loaded.sdk.max_steps <= 0 {
 		return loaded, apcore.errorf(.Usage, "%s: max_steps must be positive", loaded.path)
 	}
-	if loaded.tool.max_agent_depth < 0 {
-		return loaded, apcore.errorf(.Usage, "%s: max_agent_depth must be non-negative", loaded.path)
-	}
 	if loaded.sdk.max_tokens <= 0 {
 		return loaded, apcore.errorf(.Usage, "%s: max_tokens must be positive", loaded.path)
 	}
 	if loaded.tool.tool_timeout_ms <= 0 ||
-	   loaded.tool.task_timeout_ms <= 0 ||
 	   loaded.sdk.llm_timeout_ms <= 0 {
 		return loaded, apcore.errorf(.Usage, "%s: timeouts must be positive", loaded.path)
 	}
@@ -283,7 +268,5 @@ load_settings :: proc(config_dir: string, require_api_key := true) -> (Loaded_Se
 	if len(loaded.sdk.base_url) == 0 {
 		return loaded, apcore.errorf(.Usage, "%s: base_url must not be empty", loaded.path)
 	}
-	loaded.tool.model = loaded.sdk.model
-	loaded.tool.max_steps = loaded.sdk.max_steps
 	return loaded, apcore.ok_error()
 }

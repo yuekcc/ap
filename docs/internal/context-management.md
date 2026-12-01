@@ -86,7 +86,7 @@ SDK 不解析应用层 section，不给它加标题，不合并空白，也不�
 
 ## Agent 定义段
 
-agent 文件的正文以 `## Agent definition (<name>)` 追加。正文只补充指令，不替换 base、工具段、环境或记忆。agent 的 `tools:`、`model`、`max_steps` 不进入这一段。定义解析与工具白名单见 [subagents.md](subagents.md)。
+agent 文件的正文以 `## Agent definition (<name>)` 追加。正文只补充指令，不替换 base、工具段、环境或记忆。agent 的 `tools:`、`model`、`max_steps` 不进入这一段。定义解析与工具白名单见 [cli-and-config.md](cli-and-config.md)。
 
 ## 工具段
 
@@ -269,7 +269,7 @@ transcript 只追加，所以第 N 步发出的 messages 一定是第 N+1 步 me
 | provider 第二次返回 `context_too_long` | `context_too_long` | 先收紧预算重算重发一次，仍超限才生成交接 |
 | 用户传 `--handoff` | `manual` | 直接生成交接，不跑 turn |
 
-`context_window_tokens = 0`、`--no-handoff` 或 `agent_depth > 0` 时只有 `--handoff` 一条路径生效。子代理的职责是回一个结论，不是开新 session。
+`context_window_tokens = 0` 或 `--no-handoff` 时只有 `--handoff` 一条路径生效。
 
 ### 生成交接文档
 
@@ -317,5 +317,4 @@ CLI adapter 在拿到交接文本后创建新 session。引擎不参与。
 - [cli-and-config.md](cli-and-config.md)：`--context-window`、`--handoff`、`--no-handoff`
 - [provider.md](provider.md)：请求格式与 `context_too_long` 识别
 - [skills.md](skills.md)：技能发现与 `SKILL.md` 格式
-- [subagents.md](subagents.md)：agent 定义与工具白名单
 - [tools.md](tools.md)：工具契约与 blob

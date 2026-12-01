@@ -159,7 +159,7 @@ print_usage :: proc() {
   ap-tui [options]
 
 Session:
-  -c, --continue            继续当前项目最近一次根 session
+  -c, --continue            继续当前项目最近一次 session
   -s, --session <id>        恢复指定 session
   （都不给则新建 session；一次只维护一个活动 session）
 

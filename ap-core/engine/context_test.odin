@@ -286,7 +286,7 @@ test_context_build_uses_frozen_system_prompt_blob :: proc(t: ^testing.T) {
 				project.root,
 				`","model":"m","provider":"`,
 				PROVIDER_NAME,
-				`","agent_name":"general","agent_depth":0,"content_ref":"`,
+				`","agent_name":"general","content_ref":"`,
 				sha,
 				`","content_bytes":`,
 				fmt.tprintf("%d", len(prompt_text)),
@@ -315,7 +315,7 @@ test_context_build_missing_system_blob_fails :: proc(t: ^testing.T) {
 				project.root,
 				`","model":"m","provider":"`,
 				PROVIDER_NAME,
-				`","agent_name":"general","agent_depth":0,"content_ref":"`,
+				`","agent_name":"general","content_ref":"`,
 				missing,
 				`"}`,
 			),
@@ -382,7 +382,7 @@ budget_test_system_start :: proc(project: Project) -> Event {
 			project.root,
 			`","model":"m","provider":"`,
 			PROVIDER_NAME,
-			`","agent_name":"general","agent_depth":0}`,
+			`","agent_name":"general"}`,
 		),
 	)
 }

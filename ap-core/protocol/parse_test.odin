@@ -14,11 +14,9 @@ test_parse_stream_events :: proc(t: ^testing.T) {
 	testing.expect(t, has_text)
 	testing.expect_value(t, text, "hi")
 
-	start, ok2 := parse_stream_event(`{"type":"session_start","session_id":"ses_x","content":"sys","parent_session_id":null}`)
+	start, ok2 := parse_stream_event(`{"type":"session_start","session_id":"ses_x","content":"sys"}`)
 	testing.expect(t, ok2)
 	testing.expect_value(t, start.session_id, "ses_x")
-	_, has_parent := start.parent_session_id.?
-	testing.expect(t, !has_parent)
 }
 
 @(test)

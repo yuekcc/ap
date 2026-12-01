@@ -271,7 +271,7 @@ ap-web/frontend/
 │   ├── shell.js          # 根 class、CSS 变量、遮罩、matchMedia 布局、document.title
 │   ├── rail.js           # 工作空间列表、排序菜单、折叠入口
 │   ├── sessions.js       # 分组列表、draft/empty、新对话、打开文件管理器/终端
-│   ├── thread.js         # 标题行、消息列表、工具卡、当前文件、思考中、滚动
+│   ├── thread.js         # 标题行、消息列表、工具卡、思考中、滚动
 │   ├── composer.js       # textarea、Enter/Shift+Enter、发送/停止/交接、cwd 回显
 │   └── splitter.js       # 两条分隔条的指针/键盘/双击与持久化
 ```
@@ -326,7 +326,7 @@ main ──► controller ──► store ──► render / alien-signals
 3. 两个分隔条：指针拖动、方向键 ±16px / Shift ±64px、Home/End、双击回 260px、176–420px 与 35% 视口上限、只有正在拖的那条高亮、拖动期间不选中文本。
 4. 对话栏：`新对话`、按今天/昨天/7天内/更早分组、组内排序、每条两行（标题 + 本地时间 + 运行状态点）、draft 占位、空状态、点击打开文件管理器/终端。
 5. 工作空间切换：打开该目录最近一条已落盘 session；没有就新建 slot；目录选择只在工作空间栏，Unix 501 的提示不变。
-6. 对话正文：标题 + 刷新按钮、状态点、token chip 与悬停明细、当前修改文件胶囊（点击复制、失败落 notice）。
+6. 对话正文：标题 + 刷新按钮、状态点、token chip 与悬停明细。
 7. 消息区：用户气泡、assistant Markdown、工具卡片默认折叠、流式输出、耗时/退出码/截断提示、notice 的 tone 与 `role="alert"`、思考中动画。
 8. 滚动：自动跟随只在贴底时发生；「回到底部」按钮；平滑滚动与 `scrollend` 兜底；减少动态偏好；旧消息 `content-visibility` 延迟渲染。
 9. mermaid：占位块保留源码、消息结束后才渲染、按需加载 `/mermaid.js`、失败显示错误、`securityLevel` 拦截。

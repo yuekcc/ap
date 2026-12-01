@@ -1,12 +1,12 @@
 # 提案：hooks
 
-状态：草案，未实现。实现后正文并入 [cli-and-config.md](../cli-and-config.md)、[tools.md](../tools.md)、[subagents.md](../subagents.md) 与 [architecture.md](../architecture.md)。
+状态：草案，未实现。实现后正文并入 [cli-and-config.md](../cli-and-config.md)、[tools.md](../tools.md) 与 [architecture.md](../architecture.md)。
 
 ## 目标
 
 在 run 的生命周期上提供本地命令挂载点，让使用者用自己的脚本审计、约束和补充 agent 的行为，而不必改 ap 或包一层外壳。典型用途：
 
-- 记录每次 `bash` 命令，或把 `write_file` 的目标路径写进审计日志。
+- 记录每次 `bash` 命令和它的退出码。
 - 在 `bash` 执行前拦截明显危险或超出项目范围的命令。
 - 在工具返回后统一格式化、裁剪或补充说明。
 - 在一轮开始前把项目状态（分支、未提交改动、CI 结果）注入提示词。
@@ -65,7 +65,6 @@ stdin 一条 JSON（单行，UTF-8，末尾换行）：
   "cwd": "/path/to/project",
   "transcript_path": "/path/to/session.jsonl",
   "agent_name": "general",
-  "agent_depth": 0,
   "tool_name": "bash",
   "tool_call_id": "call_...",
   "tool_input": {"command": "rm -rf build"},
@@ -129,7 +128,7 @@ JSON 字段：
       {"matcher": "*", "command": "hooks/log-tool.sh"}
     ],
     "PostToolUse": [
-      {"matcher": "write_file", "command": "hooks/fmt.sh"}
+      {"matcher": "bash", "command": "hooks/audit.sh"}
     ],
     "UserPromptSubmit": [
       {"command": "hooks/project-state.sh"}
@@ -144,7 +143,7 @@ JSON 字段：
 | `command` | 必填 | 交给 `bash -c` 执行，与 `bash` 工具同一套解释器 |
 | `timeout_ms` | `60000` | 单条 hook 超时，`0` 表示不限；上限 `600000`，与 `bash` 工具一致 |
 
-规则按数组顺序串行执行，同一事件内遇到 `deny` 立即短路，后续规则不再运行。`cwd` 为项目根目录，环境变量继承父进程（含 `PATH`），但去掉 `AP_PARENT_*` 这类内部变量，避免 hook 误以为自己处在子代理里。
+规则按数组顺序串行执行，同一事件内遇到 `deny` 立即短路，后续规则不再运行。`cwd` 为项目根目录，环境变量继承父进程（含 `PATH`）。
 
 hooks 只从 `$AP_CONFIG/settings.json(c)` 读取，与其余配置同源；不支持项目级自动发现。想做项目本地 hook 就在配置里写相对路径（相对项目根解析）。
 
@@ -157,9 +156,8 @@ hooks 只从 `$AP_CONFIG/settings.json(c)` 读取，与其余配置同源；不�
 5. **hook 输出不进 transcript。** transcript 里只出现事件本身；hook 的判定结果不落盘，stderr 转到 ap 的 stderr（`text` 模式即时可见，其他格式进日志文件）。这样 transcript 不出现无法解析的行，也不让 hook 成为事实来源。
 6. **`additional_context` 只能变成 `user_message` 事件。** turn 级 hook 在 `turn_run` 前把追加文本与原始提示词合并成一个 `user_message`（空行分隔，标明来源段），或者在新 session 的第一条消息前写一条独立 `user_message`。绝不出现「构建上下文时再跑一次 hook」——那会破坏 `context_build` 的纯函数要求。
 7. **hooks 不冻结进 `session_start`。** 恢复和 fork 都按当前 `settings.json` 重新加载。hooks 是本机策略（日志路径、工具链、审计脚本都在本机），跟着机器走比跟着 session 走更符合直觉；代价是换机器恢复时行为可能不同，文档要写明。
-8. **子代理自动继承。** `task` 起的子进程是独立 `ap`，重新读 `settings.json`，hooks 自然生效。`--no-hooks` 与 `AP_NO_HOOKS=1` 在父进程关闭时通过子进程参数传播，避免父子重复触发同一条规则；`agent_depth > 0` 时默认不清空 hooks，由使用者用 `matcher` 或脚本里的 `AP_AGENT_DEPTH` 自行取舍。
-9. **超时与取消。** 超时按 `kill_process_tree` 处理，整条 hook 判为失败（不阻断），并写一条 warning。ap 收到 SIGINT/SIGTERM 时，正在运行的 hook 进程树一并终止，`PreToolUse` 不返回结果、`turn_run` 按取消路径退出。
-10. **hook 失败默认可容忍。** 脚本写错、解释器不存在、超时都只 warning。理由是 hooks 是辅助设施，不能因为一条审计脚本让 agent 停摆；需要严格性时，脚本自己 exit 2。
+8. **超时与取消。** 超时按 `kill_process_tree` 处理，整条 hook 判为失败（不阻断），并写一条 warning。ap 收到 SIGINT/SIGTERM 时，正在运行的 hook 进程树一并终止，`PreToolUse` 不返回结果、`turn_run` 按取消路径退出。
+9. **hook 失败默认可容忍。** 脚本写错、解释器不存在、超时都只 warning。理由是 hooks 是辅助设施，不能因为一条审计脚本让 agent 停摆；需要严格性时，脚本自己 exit 2。
 
 ## 与现有契约的关系
 
@@ -181,7 +179,7 @@ hooks 只从 `$AP_CONFIG/settings.json(c)` 读取，与其余配置同源；不�
 1. **配置与执行器。** `settings.odin` 解析 `hooks`（进 `known_setting_keys`，加 `Hook_Config`），`ap-cli/tools/hooks.odin` 实现 payload 组装、spawn、超时、退出码判定、JSON 解析。此时还没有挂载点，只有测试。
 2. **`PreToolUse` / `PostToolUse`。** `hook_tool.odin` 包装器；`run.odin` 在注册表构造后统一套一层。改 args 后要重新校验是 JSON object；`PostToolUse` 只允许修改 `ok=true` 的结果。
 3. **`UserPromptSubmit` / `SessionStart` / `SessionEnd`。** 挂在 `run.odin` 的对应位置，处理 `additional_context` 与 `deny` 的退出码。
-4. **`--no-hooks` 与子代理传播。** `options.odin`、`tool_task.odin`、`print_usage`。
+4. **`--no-hooks`。** `options.odin`、`print_usage`。
 5. **文档与示例。** 本提案落地时同步改下文清单。
 
 ## 测试计划
@@ -199,7 +197,7 @@ CLI（`odin test ap-cli`）：
 - 取消：SIGINT 打断正在运行的 hook，退出码 130，transcript 尾部有 `cancel` + `turn_end(cancelled)`。
 - `UserPromptSubmit` deny：不发送任何模型请求（用假 provider 计数），退出 2。
 - `additional_context` 出现在第一次请求的 `messages` 里，且投影仍是纯函数（同一 transcript 重算两次逐字节相同）。
-- `--no-hooks` 时零 spawn；`task` 子进程参数带 `--no-hooks` 且 hooks 不触发。
+- `--no-hooks` 时零 spawn。
 
 不新增外网依赖，hook 脚本用仓库内临时目录的小脚本，测试结束清理。
 
@@ -211,7 +209,6 @@ CLI（`odin test ap-cli`）：
 | `ap-cli/tools/hooks.odin`、`hook_tool.odin` | 新增 |
 | `ap-cli/tools/config.odin` | `Tool_Config` 增加 `*Hook_Config` |
 | `ap-cli/run.odin`、`options.odin`、`app.odin` | 挂载点、`--no-hooks`、usage |
-| `ap-cli/tools/tool_task.odin` | `--no-hooks` 传播 |
 | `docs/01-what-is-ap.md`、`docs/20-files-and-terms.md`、`docs/internal/README.md`、`README.md` | 非目标清单删除 hooks，改为「已支持工具级 hook，不支持审批」 |
 | 新增 `docs/hooks.md` | 使用说明、协议、示例、风险 |
 | `docs/README.md` | 用户手册目录登记 `hooks.md` |
@@ -219,7 +216,6 @@ CLI（`odin test ap-cli`）：
 | `docs/15-safety.md` | 明确 hook 不是沙箱，只是本地脚本钩子 |
 | `docs/19-config-reference.md`、`docs/18-cli-reference.md` | `hooks` 字段、`--no-hooks` |
 | `docs/internal/tools.md` | 工具执行管线多了包装层 |
-| `docs/internal/subagents.md` | hooks 继承与去重 |
 | `docs/internal/context-management.md` | `additional_context` 的合法路径 |
 | `docs/internal/architecture.md`、`docs/internal/cli-and-config.md` | 组装根职责、hooks 不入 SDK |
 | 根 `AGENTS.md` 改动地图 | 新增 hooks 一行 |
@@ -231,7 +227,7 @@ CLI（`odin test ap-cli`）：
 3. **待定：hook 的发现范围。** 目前只认 `$AP_CONFIG/settings.json`。项目级 `.ap/hooks.json` 会让仓库自带策略，但也意味着执行仓库里的任意命令，安全边界更模糊。**建议保持只认配置目录**，项目脚本用路径引用。
 4. **待定：`Stop` 事件。** 「turn 结束后自动继续」需要重新进入 loop，与一次性 CLI 的语义冲突，容易造成死循环。本提案不做。
 5. **性能。** 每条规则一次进程启动，Windows 上开销明显。缓解办法是按 `matcher` 收窄，并在文档里给出「不要给 `read_file` 挂重型脚本」的提醒。不做常驻服务是因为它与取消、进程树、资源清理的组合复杂度不成比例。
-6. **风险：hook 与模型争用同一批文件。** `PostToolUse` 里跑格式化会改文件，而模型随后可能基于旧内容继续编辑，导致 `edit_file` 的 `oldText` 失配。文档要写明：改文件的 hook 只应在 `write_file` 后使用，或在 `reason` 里明确提示模型重新读文件。
+6. **风险：hook 与模型争用同一批文件。** `PostToolUse` 里跑格式化会改文件，而模型随后可能基于旧内容继续编辑。文档要写明：改文件的 hook 必须在 `reason` 里提示模型重新读文件。
 7. **风险：日志写入与 stdout 混淆。** 如果 hook 把调试信息写到 stdout，会被当成 JSON 解析失败并整条忽略。协议里必须给脚本作者一条硬规则：**stdout 只放判定 JSON，日志一律 stderr**。
 
 ## 相关文档
@@ -239,6 +235,5 @@ CLI（`odin test ap-cli`）：
 - [architecture.md](../architecture.md)：SDK 与应用层的分工
 - [cli-and-config.md](../cli-and-config.md)：参数、配置与退出码
 - [tools.md](../tools.md)：工具执行管线与 `Tool_Context`
-- [subagents.md](../subagents.md)：子代理参数传播
 - [errors-and-cancellation.md](../errors-and-cancellation.md)：取消与进程树
 - [context-management.md](../context-management.md)：`context_build` 纯函数

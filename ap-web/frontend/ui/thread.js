@@ -1,5 +1,4 @@
-// 对话正文栏：标题行、状态点、token 用量、当前文件、消息列表、思考动画、
-// 回到底部与滚动跟随。
+// 对话正文栏：标题行、状态点、token 用量、消息列表、思考动画、回到底部与滚动跟随。
 //
 // 列表按 item.key 做 O(n) diff：一次 flush 只有内容变化的条目重跑它自己的
 // effect；消息节点仍是 .messages 的直接子元素，content-visibility 规则不变。
@@ -128,9 +127,6 @@ export function mountThread({ store, controller }) {
 	const status = ref(document, "status");
 	const usage = ref(document, "usage");
 	const sessionsToggle = ref(document, "topbar-sessions-btn");
-	const filePill = ref(document, "thread-file");
-	const fileButton = ref(document, "thread-file-btn");
-	const fileName = ref(document, "thread-file-name");
 	const messages = ref(document, "messages");
 	const empty = ref(document, "messages-empty");
 	const emptyTitle = ref(document, "messages-empty-title");
@@ -188,9 +184,6 @@ export function mountThread({ store, controller }) {
 		bindText(usage, () => store.usageLabel());
 		bindVisible(sessionsToggle, () => store.layoutMode() === "compact");
 		bindAttr(sessionsToggle, "aria-expanded", () => String(store.sessionsVisible()));
-		bindVisible(filePill, () => Boolean(store.currentFile()));
-		bindAttr(fileButton, "title", () => `复制路径：${store.currentFile()}`);
-		bindText(fileName, () => store.currentFileName());
 		bindAttr(messages, "aria-busy", () => (store.running() ? "true" : null));
 		bindVisible(empty, () => store.items().length === 0);
 		// 载入中只显示进度提示，不摆出「今天要做什么？」误导用户以为会话是空的。
@@ -237,7 +230,6 @@ export function mountThread({ store, controller }) {
 	sessionsToggle.addEventListener("click", () => controller.toggleSessions(), {
 		signal: abort.signal,
 	});
-	fileButton.addEventListener("click", () => controller.copyCurrentPath(), { signal: abort.signal });
 	scrollButton.addEventListener("click", scrollToBottom, { signal: abort.signal });
 
 	// 滚动事件按帧节流，避免每个 scroll 都读一次 scrollHeight。

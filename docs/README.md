@@ -52,7 +52,7 @@ ap 是一个命令行 coding agent。你给它一条任务，它会读文件、�
 - [18. 命令与参数速查](18-cli-reference.md)
 - [19. 配置项速查](19-config-reference.md)
 - [20. 文件布局与术语](20-files-and-terms.md)
-- [附录 A：五个工具速查](appendix-a-tools.md)
+- [附录 A：两个工具速查](appendix-a-tools.md)
 - [附录 B：MAGI 决策怎么用](appendix-b-magi.md)
 
 ## 命令约定

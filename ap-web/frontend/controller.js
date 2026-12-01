@@ -643,19 +643,6 @@ export function createController(store, { api: apiClient = api, streams = create
 		writeLocal(SORT_STORAGE_KEY, store.sortOrder());
 	}
 
-	// 「当前修改的文件」只显示文件名，点击复制完整路径。
-	async function copyCurrentPath() {
-		const path = store.currentFile();
-		if (!path) return;
-		try {
-			await navigator.clipboard.writeText(path);
-			store.notice(`已复制路径：${path}`, "muted");
-		} catch {
-			// 非安全上下文（http）下没有 clipboard API，退回一行提示而不静默失败。
-			store.notice(`复制失败，路径：${path}`, "warning");
-		}
-	}
-
 	function fail(prefix, error) {
 		const message = error?.message ? `${prefix}：${error.message}` : prefix;
 		store.setError(message);
@@ -696,7 +683,6 @@ export function createController(store, { api: apiClient = api, streams = create
 		resumeSession,
 		selectSession,
 		pickDirectory,
-		copyCurrentPath,
 		toggleRail,
 		toggleSessions,
 		closeOverlays,

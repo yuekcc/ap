@@ -22,7 +22,6 @@ $AP_CONFIG/settings.jsonc
 | `base_url` | 官方地址 | 兼容 OpenAI chat completions 的接口地址 |
 | `api_key` | 无 | API key；可由 `AP_API_KEY` 覆盖 |
 | `max_steps` | `100` | 单个 turn 的最大 step 数 |
-| `max_agent_depth` | `1` | 子代理最大嵌套深度 |
 | `max_tokens` | `65536` | 单次响应的输出上限 |
 | `tool_timeout_ms` | `120000` | `bash` 默认超时 |
 | `llm_timeout_ms` | `600000` | 单次 LLM 请求总超时 |
@@ -44,10 +43,9 @@ $AP_CONFIG/settings.jsonc
 4. 未知字段忽略并 warning。类型错误或非法取值退出 2。显式 `null` 按缺失处理。
 5. 整数字段接受整数值的浮点数，例如 `100.0`。
 6. `max_steps`、`max_tokens`、两个超时和三个尺寸上限必须为正。
-7. `max_agent_depth` 必须非负。
-8. `context_window_tokens` 必须非负。`0` 表示不设预算。
-9. 非零窗口必须大于 `max_tokens` 和 `handoff_max_tokens`，并且 `max_tokens + reserve` 必须小于窗口。
-10. `tui` 段由前端自行读取和校验，`ap` 不读取也不校验它的内部取值。
+7. `context_window_tokens` 必须非负。`0` 表示不设预算。
+8. 非零窗口必须大于 `max_tokens` 和 `handoff_max_tokens`，并且 `max_tokens + reserve` 必须小于窗口。
+9. `tui` 段由前端自行读取和校验，`ap` 不读取也不校验它的内部取值。
 
 `reserve` 的计算方式是：
 

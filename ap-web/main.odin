@@ -272,7 +272,7 @@ Agent:
   --cwd <dir>               初始工作目录，默认进程启动目录
 
 Session:
-  -c, --continue            继续当前项目最近一次根 session
+  -c, --continue            继续当前项目最近一次 session
   -s, --session <id>        恢复指定 session
 
 其他:

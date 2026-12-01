@@ -54,14 +54,12 @@ test_sdk_session_request_fills_env :: proc(t: ^testing.T) {
 		source_session_id = "sess-1",
 		model             = "m1",
 		tools             = []string{"read_file"},
-		agent_depth       = 2,
 	}
 	req := session_request(&env, opts)
 	testing.expect_value(t, req.kind, Session_Kind.Resume)
 	testing.expect_value(t, req.project.root, "")
 	testing.expect_value(t, req.source_session_id, "sess-1")
 	testing.expect_value(t, req.model, "m1")
-	testing.expect_value(t, req.agent_depth, 2)
 	testing.expect_value(t, req.tools[0], "read_file")
 	testing.expect(t, req.settings == &env.settings)
 	testing.expect_value(t, req.registry.tools[0].name, "read_file")

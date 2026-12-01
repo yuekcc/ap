@@ -101,17 +101,11 @@ tool_test_context :: proc(t: ^testing.T, name: string) -> Test_Tools {
 	project, perr := platform.open_project(fmt.tprintf("%s/config", dir), dir)
 	testing.expect(t, platform.is_ok(perr))
 	cfg := new(Tool_Config)
-	cfg.config_dir = fmt.tprintf("%s/config", dir)
 	cfg.tool_timeout_ms = 120000
-	cfg.task_timeout_ms = 1800000
 	cfg.max_capture_bytes = 1024 * 1024
-	cfg.max_agent_depth = 1
 	bash, berr := platform.find_bash()
 	testing.expect(t, platform.is_ok(berr))
 	cfg.bash_path = bash
-	cfg.self_exe = "/bin/ap"
-	cfg.model = "m"
-	cfg.max_steps = 10
 	defs := builtin_tools(cfg)
 	registry, rerr := tool.registry_init(defs)
 	testing.expect(t, platform.is_ok(rerr))
@@ -120,7 +114,6 @@ tool_test_context :: proc(t: ^testing.T, name: string) -> Test_Tools {
 		project = project,
 		cancel = new(platform.Cancel_Token),
 		session_id = "s",
-		parent_session_id = "parent-s",
 		tool_call_id = "call_1",
 		agent_name = "general",
 		transcript_path = platform.session_file(project, "s"),
@@ -296,274 +289,6 @@ test_read_file_2000_line_cap :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_write_file_keeps_content :: proc(t: ^testing.T) {
-	tt := tool_test_context(t, "tool-write")
-	defer test_cleanup(tt.dir)
-	path := fmt.tprintf("%s/sub/out.txt", tt.dir)
-	res := tool.tool_execute(
-		&tt.registry,
-		"write_file",
-		json.Value(json_obj(test_json(`{"file_path":%q,"content":"one\r\ntwo\r\n"}`, path))),
-		&tt.ctx,
-	)
-	testing.expect(t, res.ok)
-	testing.expect(t, test_contains(res.content, "Successfully wrote to"))
-	// write 原样落盘，不再把 CRLF 归一为 LF。
-	testing.expect_value(t, test_read_file(path), "one\r\ntwo\r\n")
-
-	res2 := tool.tool_execute(
-		&tt.registry,
-		"write_file",
-		json.Value(json_obj(test_json(`{"file_path":%q,"content":"x"}`, path))),
-		&tt.ctx,
-	)
-	testing.expect(t, res2.ok)
-	testing.expect_value(t, test_read_file(path), "x")
-}
-
-@(test)
-test_edit_file_batch_preserves_bom_and_line_endings :: proc(t: ^testing.T) {
-	tt := tool_test_context(t, "tool-edit-batch")
-	defer test_cleanup(tt.dir)
-	path := fmt.tprintf("%s/bom.txt", tt.dir)
-	test_write_file(path, "\xEF\xBB\xBFalpha\r\nbeta\r\ngamma\r\n")
-
-	res := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(
-			json_obj(
-				test_json(
-					`{"file_path":%q,"edits":[{"oldText":"alpha","newText":"ALPHA"},{"oldText":"gamma","newText":"GAMMA"}]}`,
-					path,
-				),
-			),
-		),
-		&tt.ctx,
-	)
-	testing.expect(t, res.ok)
-	testing.expect(t, test_contains(res.content, "Successfully replaced 2 block(s)"))
-	testing.expect_value(t, test_read_file(path), "\xEF\xBB\xBFALPHA\r\nbeta\r\nGAMMA\r\n")
-}
-
-@(test)
-test_edit_file_matches_against_original :: proc(t: ^testing.T) {
-	tt := tool_test_context(t, "tool-edit-original")
-	defer test_cleanup(tt.dir)
-	path := fmt.tprintf("%s/order.txt", tt.dir)
-	test_write_file(path, "aa\nbb\n")
-
-	res := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(
-			json_obj(
-				test_json(
-					`{"file_path":%q,"edits":[{"oldText":"aa","newText":"bb"},{"oldText":"bb","newText":"cc"}]}`,
-					path,
-				),
-			),
-		),
-		&tt.ctx,
-	)
-	testing.expect(t, res.ok)
-	testing.expect_value(t, test_read_file(path), "bb\ncc\n")
-}
-
-@(test)
-test_edit_file_fuzzy_matching :: proc(t: ^testing.T) {
-	tt := tool_test_context(t, "tool-edit-fuzzy")
-	defer test_cleanup(tt.dir)
-
-	trailing := fmt.tprintf("%s/trailing.txt", tt.dir)
-	test_write_file(trailing, "foo   \nbar\nkeep\n")
-	res := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(json_obj(test_json(`{"file_path":%q,"edits":[{"oldText":"foo\nbar","newText":"baz"}]}`, trailing))),
-		&tt.ctx,
-	)
-	testing.expect(t, res.ok)
-	testing.expect_value(t, test_read_file(trailing), "baz\nkeep\n")
-
-	quotes := fmt.tprintf("%s/quotes.txt", tt.dir)
-	test_write_file(quotes, "say \xE2\x80\x9Chi\xE2\x80\x9D\n")
-	res2 := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(json_obj(test_json(`{"file_path":%q,"edits":[{"oldText":"say \"hi\"","newText":"say bye"}]}`, quotes))),
-		&tt.ctx,
-	)
-	testing.expect(t, res2.ok)
-	testing.expect_value(t, test_read_file(quotes), "say bye\n")
-
-	wide := fmt.tprintf("%s/wide.txt", tt.dir)
-	test_write_file(wide, "\xEF\xBC\xA1\xEF\xBC\xA2\xEF\xBC\xA3\n")
-	res3 := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(json_obj(test_json(`{"file_path":%q,"edits":[{"oldText":"ABC","newText":"xyz"}]}`, wide))),
-		&tt.ctx,
-	)
-	testing.expect(t, res3.ok)
-	testing.expect_value(t, test_read_file(wide), "xyz\n")
-}
-
-@(test)
-test_edit_file_fuzzy_keeps_unchanged_lines :: proc(t: ^testing.T) {
-	tt := tool_test_context(t, "tool-edit-fuzzy-lines")
-	defer test_cleanup(tt.dir)
-
-	// 容错匹配只重写被改动的行；相邻行合并成一个改动区间。
-	adjacent := fmt.tprintf("%s/adjacent.txt", tt.dir)
-	test_write_file(adjacent, "foo  \nbar  \nkeep  \n")
-	res := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(
-			json_obj(
-				test_json(
-					`{"file_path":%q,"edits":[{"oldText":"foo\n","newText":"F\n"},{"oldText":"bar\n","newText":"B\n"}]}`,
-					adjacent,
-				),
-			),
-		),
-		&tt.ctx,
-	)
-	testing.expect(t, res.ok)
-	testing.expect_value(t, test_read_file(adjacent), "F\nB\nkeep  \n")
-
-	// 同一行的多条改动合并到一个行级区间。
-	same_line := fmt.tprintf("%s/same-line.txt", tt.dir)
-	test_write_file(same_line, "say \xE2\x80\x9Chi\xE2\x80\x9D and bye   \nkeep\n")
-	res2 := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(
-			json_obj(
-				test_json(
-					`{"file_path":%q,"edits":[{"oldText":"say \"hi\"","newText":"SAY"},{"oldText":" bye","newText":" BYE"}]}`,
-					same_line,
-				),
-			),
-		),
-		&tt.ctx,
-	)
-	testing.expect(t, res2.ok)
-	testing.expect_value(t, test_read_file(same_line), "SAY and BYE\nkeep\n")
-}
-
-@(test)
-test_edit_file_errors :: proc(t: ^testing.T) {
-	tt := tool_test_context(t, "tool-edit-errors")
-	defer test_cleanup(tt.dir)
-	path := fmt.tprintf("%s/dup.txt", tt.dir)
-	test_write_file(path, "x x\nabcdef\n")
-
-	duplicate := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(json_obj(test_json(`{"file_path":%q,"edits":[{"oldText":"x","newText":"y"}]}`, path))),
-		&tt.ctx,
-	)
-	testing.expect(t, !duplicate.ok)
-	testing.expect(t, test_contains(duplicate.error, "Found 2 occurrences"))
-	testing.expect_value(t, test_read_file(path), "x x\nabcdef\n")
-
-	overlap := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(
-			json_obj(
-				test_json(
-					`{"file_path":%q,"edits":[{"oldText":"abc","newText":"A"},{"oldText":"bcd","newText":"B"}]}`,
-					path,
-				),
-			),
-		),
-		&tt.ctx,
-	)
-	testing.expect(t, !overlap.ok)
-	testing.expect(t, test_contains(overlap.error, "overlap"))
-
-	empty_old := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(json_obj(test_json(`{"file_path":%q,"edits":[{"oldText":"","newText":"y"}]}`, path))),
-		&tt.ctx,
-	)
-	testing.expect(t, !empty_old.ok)
-	testing.expect(t, test_contains(empty_old.error, "oldText must not be empty"))
-
-	no_change := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(json_obj(test_json(`{"file_path":%q,"edits":[{"oldText":"abcdef","newText":"abcdef"}]}`, path))),
-		&tt.ctx,
-	)
-	testing.expect(t, !no_change.ok)
-	testing.expect(t, test_contains(no_change.error, "No changes made"))
-
-	not_found := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(json_obj(test_json(`{"file_path":%q,"edits":[{"oldText":"zzz","newText":"q"}]}`, path))),
-		&tt.ctx,
-	)
-	testing.expect(t, !not_found.ok)
-	testing.expect(t, test_contains(not_found.error, "Could not find the exact text"))
-}
-
-@(test)
-test_edit_file_accepts_legacy_input :: proc(t: ^testing.T) {
-	tt := tool_test_context(t, "tool-edit-legacy")
-	defer test_cleanup(tt.dir)
-	path := fmt.tprintf("%s/legacy.txt", tt.dir)
-	test_write_file(path, "one\ntwo\n")
-
-	res := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(json_obj(test_json(`{"file_path":%q,"old_string":"two","new_string":"three"}`, path))),
-		&tt.ctx,
-	)
-	testing.expect(t, res.ok)
-	testing.expect_value(t, test_read_file(path), "one\nthree\n")
-
-	res2 := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(
-			json_obj(
-				test_json(
-					`{"file_path":%q,"edits":"[{\"oldText\":\"three\",\"newText\":\"four\"}]"}`,
-					path,
-				),
-			),
-		),
-		&tt.ctx,
-	)
-	testing.expect(t, res2.ok)
-	testing.expect_value(t, test_read_file(path), "one\nfour\n")
-
-	replace_all := tool.tool_execute(
-		&tt.registry,
-		"edit_file",
-		json.Value(
-			json_obj(
-				test_json(
-					`{"file_path":%q,"old_string":"o","new_string":"0","replace_all":true}`,
-					path,
-				),
-			),
-		),
-		&tt.ctx,
-	)
-	testing.expect(t, !replace_all.ok)
-	testing.expect(t, test_contains(replace_all.error, "replace_all"))
-}
-
-@(test)
 test_tool_argument_validation :: proc(t: ^testing.T) {
 	tt := tool_test_context(t, "tool-args")
 	defer test_cleanup(tt.dir)
@@ -571,11 +296,8 @@ test_tool_argument_validation :: proc(t: ^testing.T) {
 	testing.expect(t, !res.ok)
 	testing.expect(t, test_contains(res.error, "file_path"))
 
-	res2 := tool.tool_execute(&tt.registry, "write_file", json.Value(json_obj(`{"file_path":"x"}`)), &tt.ctx)
+	res2 := tool.tool_execute(&tt.registry, "bash", json.Value(json_obj(`{"command":""}`)), &tt.ctx)
 	testing.expect(t, !res2.ok)
-
-	res3 := tool.tool_execute(&tt.registry, "bash", json.Value(json_obj(`{"command":""}`)), &tt.ctx)
-	testing.expect(t, !res3.ok)
 }
 
 @(test)
@@ -700,24 +422,16 @@ test_bash_exposes_session_environment :: proc(t: ^testing.T) {
 	defer test_cleanup(tt.dir)
 	// 外层进程同名变量必须被当前 session 的值覆盖。
 	os.set_env("AP_SESSION_ID", "stale")
-	os.set_env("AP_PARENT_SESSION_ID", "stale-parent")
 	os.set_env("AP_TRANSCRIPT_PATH", "stale-path")
 	defer {
 		os.unset_env("AP_SESSION_ID")
-		os.unset_env("AP_PARENT_SESSION_ID")
 		os.unset_env("AP_TRANSCRIPT_PATH")
 	}
-	command := `printf '%s|%s|%s' "$AP_SESSION_ID" "$AP_PARENT_SESSION_ID" "$AP_TRANSCRIPT_PATH"`
+	command := `printf '%s|%s' "$AP_SESSION_ID" "$AP_TRANSCRIPT_PATH"`
 	res := tool.tool_execute(&tt.registry, "bash", json.Value(json_obj(test_json(`{"command":%q}`, command))), &tt.ctx)
 	testing.expect(t, res.ok)
-	expected := fmt.tprintf("s|parent-s|%s", tt.ctx.transcript_path)
+	expected := fmt.tprintf("s|%s", tt.ctx.transcript_path)
 	testing.expect(t, test_contains(res.content, expected))
-
-	tt.ctx.parent_session_id = nil
-	res2 := tool.tool_execute(&tt.registry, "bash", json.Value(json_obj(test_json(`{"command":%q}`, command))), &tt.ctx)
-	testing.expect(t, res2.ok)
-	expected_root := fmt.tprintf("s||%s", tt.ctx.transcript_path)
-	testing.expect(t, test_contains(res2.content, expected_root))
 }
 
 @(test)
@@ -763,7 +477,7 @@ test_tool_definitions_are_valid :: proc(t: ^testing.T) {
 	names := tool.registry_names(&registry)
 	out, err := tool.registry_definitions(&registry, names)
 	testing.expect(t, platform.is_ok(err))
-	testing.expect_value(t, len(out), 5)
+	testing.expect_value(t, len(out), 2)
 	for def in out {
 		testing.expect(t, len(def.function.name) > 0)
 		testing.expect(t, def.function.parameters != nil)
@@ -788,70 +502,14 @@ test_run_child_rejects_nonpositive_timeout :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_task_child_args_propagates_context_switches :: proc(t: ^testing.T) {
-	ctx := tool.Tool_Context {
-		session_id = "ses_parent",
-		tool_call_id = "call_1",
-		agent_depth = 0,
-	}
-	cfg := Tool_Config {
-		self_exe = "/bin/ap",
-		config_dir = "/cfg",
-		model = "m",
-		max_steps = 7,
-	}
-	base := task_child_args(&ctx, &cfg, "scout", cfg.max_steps)
-	testing.expect(t, !has_arg_pair(base, "--tools"))
-	testing.expect(t, !has_arg(base, "--no-agents-md"))
-	testing.expect(t, !has_arg(base, "--no-skills"))
-	testing.expect(t, has_arg_pair_value(base, "--parent-tool-call-id", "call_1"))
-
-	cfg.no_agents_md = true
-	cfg.no_skills = true
-	args := task_child_args(&ctx, &cfg, "scout", cfg.max_steps)
-	testing.expect(t, has_arg(args, "--no-agents-md"))
-	testing.expect(t, has_arg(args, "--no-skills"))
-	testing.expect(t, !has_arg_pair(args, "--tools"))
-	testing.expect(t, !has_arg_pair(args, "--base-system-prompt"))
-	testing.expect(t, !has_arg_pair(args, "--append-system-prompt"))
-}
-
-has_arg :: proc(args: []string, flag: string) -> bool {
-	for arg in args {
-		if arg == flag {
-			return true
-		}
-	}
-	return false
-}
-
-has_arg_pair :: proc(args: []string, flag: string) -> bool {
-	for i in 0 ..< len(args) - 1 {
-		if args[i] == flag {
-			return true
-		}
-	}
-	return false
-}
-
-has_arg_pair_value :: proc(args: []string, flag, value: string) -> bool {
-	for i in 0 ..< len(args) - 1 {
-		if args[i] == flag && args[i + 1] == value {
-			return true
-		}
-	}
-	return false
-}
-
-@(test)
 test_tools_brief_order_and_empty :: proc(t: ^testing.T) {
 	names := builtin_tool_names()
 	text := tools_brief(names)
 	testing.expect(t, test_contains(text, "1. read_file:"))
-	testing.expect(t, test_contains(text, "5. task:"))
+	testing.expect(t, test_contains(text, "2. bash:"))
 	read_pos := strings.index(text, "1. read_file:")
-	task_pos := strings.index(text, "5. task:")
-	testing.expect(t, read_pos < task_pos)
+	bash_pos := strings.index(text, "2. bash:")
+	testing.expect(t, read_pos < bash_pos)
 
 	testing.expect_value(t, tools_brief([]string{}), "No tool found\n")
 	info, _ := tool_info_by_name("bash")

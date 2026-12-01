@@ -132,22 +132,6 @@ test("工作空间、会话与时间分组跟随 projectCwd 和排序偏好", ()
 	assert.ok(store.activeProject(), "当前目录即使没有 session 也在列表里");
 });
 
-test("当前修改的文件取最后一条带 path 的工具条目", () => {
-	const store = createStore();
-	store.handleEvents([
-		{ type: "tool_execution_start", tool_call_id: "t1", name: "bash", args: { command: "ls" } },
-		{
-			type: "tool_execution_start",
-			tool_call_id: "t2",
-			name: "write_file",
-			args: { file_path: "/repo/src/app.js" },
-		},
-	]);
-	assert.equal(store.currentFile(), "/repo/src/app.js");
-	assert.equal(store.currentFileName(), "app.js");
-	assert.equal(store.items()[1].kind, "tool");
-});
-
 test("syncCurrent 同步运行态与 turn，setSession 清掉旧标题", () => {
 	const store = createStore();
 	store.setProjectCwd("/repo");

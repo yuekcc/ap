@@ -31,7 +31,7 @@ ap-tui [options]
 
 | 参数 | 作用 |
 | --- | --- |
-| `-c`, `--continue` | 启动时恢复当前 project 最近的根 session |
+| `-c`, `--continue` | 启动时恢复当前 project 最近的 session |
 | `-s`, `--session <id>` | 恢复指定 session，启动前校验 transcript 存在 |
 | `--agent-bin <path>` | 指定 `ap` 可执行文件 |
 | `--config-dir <dir>` | 传给 `ap` 的配置目录 |
@@ -57,7 +57,7 @@ ap-tui [options]
 
 - 启动时同时没有 `-c` 和 `-s`：新 session。第一轮不带 `-s`，从 `session_start.session_id` 捕获真实 id。
 - 捕获 id 后，后续每轮自动追加 `-s <id>`。
-- `-c`：用 `find_latest_root_session` 找当前 project 最近的根 session。找不到时打印提示并转为新 session。
+- `-c`：用 `find_latest_root_session` 找当前 project 最近的 session。找不到时打印提示并转为新 session。
 - `-s <id>`：检查 `<project>/<id>.jsonl` 存在。不存在时打印期望路径并返回 2。
 - 运行中当前 session id 只存在内存里。`/new` 清空它，下一条提示词新建 session。旧 transcript 留在磁盘。
 - 每轮的第一条 `session_start` 之后，如果本轮开始时还没有 id，会打印 `session: <id>`。
@@ -75,7 +75,7 @@ ap-tui [options]
 重放做下面几步：
 
 1. 打印 `── resumed <id> ──`。
-2. 逐行解析 v1 transcript。
+2. 逐行解析 transcript。
 3. `user_message` 用 `› ` 前缀显示。
 4. `message_end` 的 `text` 块显示为 assistant 文本。
 5. `tool_execution_start` 画一行工具调用，`tool_execution_end` 另起一行缩进两格补上状态；工具结果本身不重放。

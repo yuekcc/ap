@@ -17,13 +17,13 @@ ap 是用 Odin 写的 coding agent。输入一条提示词，它进入 ReAct 循
 
 ## 五条设计取舍
 
-**一次性 CLI 当内核。** ap 没有 REPL，也没有常驻服务。每条提示词启动一次进程，参数、输出格式和退出码保持稳定。脚本、子代理和前端都调用同一个可执行文件，不需要理解 agent 内部。代价是交互状态必须落到 transcript，前端要自己维护 session 选择。
+**一次性 CLI 当内核。** ap 没有 REPL，也没有常驻服务。每条提示词启动一次进程，参数、输出格式和退出码保持稳定。脚本和前端都调用同一个可执行文件，不需要理解 agent 内部。代价是交互状态必须落到 transcript，前端要自己维护 session 选择。
 
 **transcript 是唯一事实来源。** 对话事件只追加到 JSONL，消息列表、usage 和 agent 信息都能从 transcript 重建。恢复只读历史，不重新执行工具，也不调用模型生成摘要。这样崩溃恢复和事后审计才有共同依据。细节见 [react-loop-and-session.md](react-loop-and-session.md)。
 
 **全自动执行。** ap 没有审批弹窗、权限规则或沙箱。安全边界放在可追溯的记录、实时可见的工具输出和信号取消上，而不是交互确认。这个选择意味着 agent 可以静默修改文件或运行任意命令，部署前必须接受这一点。取消语义见 [errors-and-cancellation.md](errors-and-cancellation.md)。
 
-**工具保持最小。** 内置工具只有 `read_file`、`write_file`、`edit_file`、`bash` 和 `task`。搜索、列目录和管道组合交给 bash，减少工具 schema 的数量和模型的选择成本。代价是模型需要写出更长的 shell 命令。工具边界见 [tools.md](tools.md)。
+**工具保持最小。** 内置工具只有 `read_file` 和 `bash`。搜索、列目录和管道组合交给 bash，减少工具 schema 的数量和模型的选择成本。代价是模型需要写出更长的 shell 命令。工具边界见 [tools.md](tools.md)。
 
 **SDK 只保留机制。** agent loop、provider、transcript、context 和工具契约在 `ap-core`。具体工具、技能、`AGENTS.md`、agent 定义和 CLI 语义在 `ap-cli`。这条分界让 `magi` 能作为第二个宿主复用 `apcore`，也让前端二进制不必链接 agent 代码。模块划分见 [architecture.md](architecture.md)。
 
@@ -32,7 +32,7 @@ ap 是用 Odin 写的 coding agent。输入一条提示词，它进入 ReAct 循
 以下五条不是可选项。
 
 1. 所有 tool call 与结果必须可追溯。内容内联在 transcript，或通过 blob 引用。blob 缺失时恢复失败，不静默降级。
-2. 取消必须及时。收到信号后停止循环、中止 HTTP 请求、终止工具与子代理的进程树。Unix 先发 `SIGTERM`，2 秒后发 `SIGKILL`。Windows 使用 Job Object。`kill -9` 与断电无法保证清理。
+2. 取消必须及时。收到信号后停止循环、中止 HTTP 请求、终止工具的进程树。Unix 先发 `SIGTERM`，2 秒后发 `SIGKILL`。Windows 使用 Job Object。`kill -9` 与断电无法保证清理。
 3. 危险操作不能隐藏。工具调用与输出必须实时可见。`text` 格式写 stderr，`stream-json` 格式写 stdout 事件。
 4. 完整事件只追加，永不改写。恢复只读记录，不重新执行工具，也不调用模型补写历史。唯一允许的物理改动是截掉崩溃留下的不完整尾行。
 5. stdout 是机器通道。`text`、`json`、`stream-json` 只把结果或事件写到 stdout。日志、进度和工具输出写 stderr。
@@ -46,7 +46,7 @@ ap 是用 Odin 写的 coding agent。输入一条提示词，它进入 ReAct 循
 | 运行平台 | Linux、macOS、Windows，shell 统一用 Bash | [tools.md](tools.md) |
 | 编写语言 | Odin nightly | [architecture.md](architecture.md) |
 | 工具执行 | 串行，无状态，不共享 cwd 或环境变量 | [tools.md](tools.md) |
-| 工具集 | `read_file`、`write_file`、`edit_file`、`bash`、`task` 五种 | [tools.md](tools.md) |
+| 工具集 | `read_file`、`bash` 两种 | [tools.md](tools.md) |
 | 路径 | 没有 `--add-dir`，相对路径只相对启动目录 | [cli-and-config.md](cli-and-config.md) |
 | 会话存储 | 只追加 JSONL transcript 加内容寻址 blob | [cli-and-config.md](cli-and-config.md) |
 | 大输出 | 超过 `blob_threshold_bytes` 写 blob，默认 102400 字节 | [tools.md](tools.md) |
@@ -56,9 +56,8 @@ ap 是用 Odin 写的 coding agent。输入一条提示词，它进入 ReAct 循
 | 恢复 | 以 transcript 为准，system prompt、model、agent、cwd 与工具集冻结 | [react-loop-and-session.md](react-loop-and-session.md) |
 | 记忆与注入 | `AGENTS.md` 分层注入，`SYSTEM.md` 可替换基础段，`--no-agents-md` 与 `--no-skills` 可裁剪 | [context-management.md](context-management.md) |
 | 技能 | 只发现并注入清单，正文按需读取 | [skills.md](skills.md) |
-| 子代理 | 独立进程与独立 session，深度默认 1 | [subagents.md](subagents.md) |
 | MAGI | 三名角色独立投票，一票否决，成员失败按否决处理 | [magi.md](magi.md) |
-| Provider 与协议 | 只支持 OpenAI chat completions，前端与子代理用 `stream-json`，事件带 `v: 1` | [provider.md](provider.md) |
+| Provider 与协议 | 只支持 OpenAI chat completions，前端用 `stream-json`，事件带 `v: 2` | [provider.md](provider.md) |
 
 循环粒度固定为两级。turn 从一条提示词开始，到循环终止为止。step 是一次逻辑 LLM 调用，重试不增加 step。事件与恢复规则见 [react-loop-and-session.md](react-loop-and-session.md)。
 
@@ -72,7 +71,6 @@ ap 是用 Odin 写的 coding agent。输入一条提示词，它进入 ReAct 循
 - **message**：提交给模型的一条对话记录，角色为 system、user、assistant 或 tool。
 - **tool call**：模型响应中要求执行工具的请求，包含工具名与参数。
 - **工具执行**：ap 对单个 tool call 的本地执行过程。
-- **子代理（subagent）**：由 `task` 工具启动、拥有独立 session 的 ap 进程。
 - **skill**：放在 `SKILL.md` 里的 Markdown 指令包。ap 把元数据清单注入 system prompt，正文由模型按需读取。
 - **provider**：模型接口的适配层。当前只有 OpenAI chat completions。
 - **stream event**：写到 stdout、但不落盘的临时事件，例如增量文本和工具输出片段。
@@ -109,8 +107,7 @@ cmd/magi-cli ──► magi ──► apcore ──► engine
 | [react-loop-and-session.md](react-loop-and-session.md) | turn/step、事件 schema、恢复与 fork | 规格 |
 | [context-management.md](context-management.md) | system prompt、记忆、消息投影 | 规格 |
 | [provider.md](provider.md) | OpenAI 适配、SSE、usage、错误映射 | 规格 |
-| [tools.md](tools.md) | 五个工具的参数、结果、blob 与进程边界 | 规格 |
-| [subagents.md](subagents.md) | agent 定义、启动协议、结果契约 | 规格 |
+| [tools.md](tools.md) | 两个工具的参数、结果、blob 与进程边界 | 规格 |
 | [skills.md](skills.md) | 技能发现、`SKILL.md` 格式、提示词注入 | 规格 |
 | [tui.md](tui.md) | `ap-tui` 的进程模型、渲染、输入与命令 | 规格 |
 | [lineedit.md](lineedit.md) | 独立行编辑器：decoder、editor、layout、render、history、transport | 规格 |
@@ -136,7 +133,7 @@ cmd/magi-cli ──► magi ──► apcore ──► engine
 
 ## 与 Claude Code 的关系
 
-ap 借鉴了 Claude Code 的循环骨架、只追加 transcript、技能清单、子代理和结构化输出。没有采纳审批与 hooks，因为它们与全自动执行冲突。没有采纳 TodoWrite 和 plan mode，因为它们需要交互界面。上下文压缩没有采纳：省略只作用在工具结果上，assistant 文本与 user 提示词永不改写，真的不够用就 handoff 到新 session，决策理由见 [proposals/context-budget-and-handoff.md](proposals/context-budget-and-handoff.md)。MCP 与插件系统留到核心循环稳定之后。完整的非目标清单见仓库根目录的 [README.md](../README.md)。
+ap 借鉴了 Claude Code 的循环骨架、只追加 transcript、技能清单和结构化输出。没有采纳审批与 hooks，因为它们与全自动执行冲突。没有采纳 TodoWrite 和 plan mode，因为它们需要交互界面。上下文压缩没有采纳：省略只作用在工具结果上，assistant 文本与 user 提示词永不改写，真的不够用就 handoff 到新 session，决策理由见 [proposals/context-budget-and-handoff.md](proposals/context-budget-and-handoff.md)。MCP 与插件系统留到核心循环稳定之后。完整的非目标清单见仓库根目录的 [README.md](../README.md)。
 
 ## 相关文档
 

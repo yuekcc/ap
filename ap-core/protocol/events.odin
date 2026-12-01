@@ -23,9 +23,6 @@ Session_Start_Event :: struct {
 	model:               string,
 	provider:            string,
 	agent_name:          string,
-	agent_depth:         int,
-	parent_session_id:   Maybe(string),
-	parent_tool_call_id: Maybe(string),
 	resumed_from:        Maybe(string),
 	tools:               Maybe([]string) `json:"tools"`,
 	content_ref:         Maybe(string) `json:"content_ref,omitempty"`,
@@ -193,9 +190,7 @@ Delta :: struct {
 Stream_Event :: struct {
 	using _: Event_Header,
 
-	session_id:          string        `json:"session_id"`,
-	parent_session_id:   Maybe(string) `json:"parent_session_id"`,
-	parent_tool_call_id: Maybe(string) `json:"parent_tool_call_id"`,
+	session_id: string `json:"session_id"`,
 
 	role:       string `json:"role"`,
 	message_id: string `json:"message_id"`,

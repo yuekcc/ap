@@ -156,7 +156,6 @@ loop_test_setup :: proc(t: ^testing.T, name: string) -> (Loop, tool.Tool_Context
 		model = "fake",
 		provider = PROVIDER_NAME,
 		agent_name = "general",
-		agent_depth = 0,
 	}
 	testing.expect_value(t, transcript_append(store, start).kind, Error_Kind.None)
 	events, rerr := transcript_read_all(project, store.session_id)
@@ -182,7 +181,6 @@ loop_test_setup :: proc(t: ^testing.T, name: string) -> (Loop, tool.Tool_Context
 		"fake",
 		"general",
 		store.session_id,
-		0,
 		5,
 		100,
 		cancel,
@@ -589,7 +587,7 @@ test_loop_turn_end_write_failure_is_fatal :: proc(t: ^testing.T) {
 	loop_test_finish(&loop, dir)
 }
 
-// 不允许交接时（--no-handoff，或子代理的 agent_depth > 0）维持现状：
+// 不允许交接时（--no-handoff）维持现状：
 // 写 error、写 turn_end(context_too_long)、按 provider 错误结束。
 @(test)
 test_loop_context_too_long_without_handoff :: proc(t: ^testing.T) {

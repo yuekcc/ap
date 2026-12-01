@@ -18,8 +18,8 @@ agent_test_write :: proc(path, content: string) {
 }
 
 agent_test_registry :: proc() -> tool.Registry {
-	tools := make([]tool.Tool, 3)
-	names := []string{"read_file", "bash", "task"}
+	tools := make([]tool.Tool, 2)
+	names := []string{"read_file", "bash"}
 	for name, i in names {
 		tools[i] = tool.Tool {
 			name = name,
@@ -43,7 +43,7 @@ test_agent_definition_roundtrip :: proc(t: ^testing.T) {
 	testing.expect_value(t, def.description, "搜索代码")
 	testing.expect_value(t, len(def.tools), 2)
 	testing.expect(t, agent_has_tool(def, "read_file"))
-	testing.expect(t, !agent_has_tool(def, "task"))
+	testing.expect(t, !agent_has_tool(def, "grep"))
 	testing.expect_value(t, def.model.?, "small")
 	testing.expect_value(t, def.max_steps.?, 30)
 	testing.expect_value(t, def.body, "你是搜索代理。\n")
@@ -90,24 +90,20 @@ test_agent_unknown_name :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_resolve_agent_tools_applies_defaults_and_depth :: proc(t: ^testing.T) {
+test_resolve_agent_tools_applies_defaults :: proc(t: ^testing.T) {
 	registry := agent_test_registry()
 	def := agent_default_general()
-	all, err := resolve_agent_tools(def, &registry, 0, 1)
+	all, err := resolve_agent_tools(def, &registry)
 	testing.expect_value(t, err.code, Exit_Code.OK)
-	testing.expect_value(t, strings.join(all, ","), "read_file,bash,task")
-
-	depth, derr := resolve_agent_tools(def, &registry, 1, 1)
-	testing.expect_value(t, derr.code, Exit_Code.OK)
-	testing.expect_value(t, strings.join(depth, ","), "read_file,bash")
+	testing.expect_value(t, strings.join(all, ","), "read_file,bash")
 
 	def.tools_explicit = true
 	def.tools = []string{"bash", "read_file"}
-	selected, serr := resolve_agent_tools(def, &registry, 0, 1)
+	selected, serr := resolve_agent_tools(def, &registry)
 	testing.expect_value(t, serr.code, Exit_Code.OK)
 	testing.expect_value(t, strings.join(selected, ","), "read_file,bash")
 
 	def.tools = []string{"grep"}
-	_, uerr := resolve_agent_tools(def, &registry, 0, 1)
+	_, uerr := resolve_agent_tools(def, &registry)
 	testing.expect_value(t, uerr.code, Exit_Code.Usage)
 }

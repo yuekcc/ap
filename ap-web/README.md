@@ -67,7 +67,7 @@ odin build cmd/ap-web -out:build/ap-web -vet
 ```sh
 ./build/ap-web                         # http://127.0.0.1:8417
 ./build/ap-web --port 9000
-./build/ap-web -c                      # 定位当前项目最近的根 session
+./build/ap-web -c                      # 定位当前项目最近的 session
 ./build/ap-web -s ses_20261022_120000_abcdef123456
 ./build/ap-web --cwd /path/to/project
 ```
@@ -94,7 +94,7 @@ Agent:
   --cwd <dir>               初始工作目录，默认进程启动目录
 
 Session:
-  -c, --continue            继续当前项目最近一次根 session
+  -c, --continue            继续当前项目最近一次 session
   -s, --session <id>        恢复指定 session
 
 其他:

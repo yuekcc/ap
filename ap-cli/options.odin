@@ -31,9 +31,6 @@ Options :: struct {
 	handoff:              Maybe(string),
 	no_handoff:           bool,
 	output_format:        Output_Format,
-	parent_session_id:    Maybe(string),
-	parent_tool_call_id:  Maybe(string),
-	agent_depth:          Maybe(int),
 	no_agents_md:         bool,
 	no_skills:            bool,
 	verbose:              bool,
@@ -250,43 +247,6 @@ parse_args :: proc(args: []string) -> (Options, Error) {
 				return opts, make_error(.Usage, "unknown output format %q (expected text, json or stream-json)", value)
 			}
 			i = n
-		case "--parent-session-id":
-			value, n, err := option_value(args, i, inline, has_inline, name)
-			if !is_ok(err) {
-				return opts, err
-			}
-			if !session_id_safe(value) {
-				return opts, make_error(.Usage, "invalid parent session id %q", value)
-			}
-			if opts.parent_session_id != nil {
-				return opts, make_error(.Usage, "%s given more than once", name)
-			}
-			opts.parent_session_id = value
-			i = n
-		case "--parent-tool-call-id":
-			value, n, err := option_value(args, i, inline, has_inline, name)
-			if !is_ok(err) {
-				return opts, err
-			}
-			if opts.parent_tool_call_id != nil {
-				return opts, make_error(.Usage, "%s given more than once", name)
-			}
-			opts.parent_tool_call_id = value
-			i = n
-		case "--agent-depth":
-			value, n, err := option_value(args, i, inline, has_inline, name)
-			if !is_ok(err) {
-				return opts, err
-			}
-			parsed, ok := strconv.parse_int(value, 10)
-			if !ok || parsed < 0 {
-				return opts, make_error(.Usage, "--agent-depth must be a non-negative integer")
-			}
-			if opts.agent_depth != nil {
-				return opts, make_error(.Usage, "%s given more than once", name)
-			}
-			opts.agent_depth = parsed
-			i = n
 		case "--no-agents-md":
 			if has_inline {
 				return opts, make_error(.Usage, "%s does not take a value", name)
@@ -364,9 +324,6 @@ parse_args :: proc(args: []string) -> (Options, Error) {
 			)
 		}
 	}
-	if opts.parent_tool_call_id != nil && opts.parent_session_id == nil {
-		return opts, make_error(.Usage, "--parent-tool-call-id requires --parent-session-id")
-	}
 	prompt_sources := 0
 	if _, ok := opts.print_prompt.?; ok {
 		prompt_sources += 1
@@ -388,12 +345,6 @@ parse_args :: proc(args: []string) -> (Options, Error) {
 	}
 	if model, ok := opts.model.?; ok && len(model) == 0 {
 		return opts, make_error(.Usage, "--model requires a model id")
-	}
-	if parent, ok := opts.parent_session_id.?; ok && len(parent) == 0 {
-		return opts, make_error(.Usage, "--parent-session-id requires an id")
-	}
-	if call_id, ok := opts.parent_tool_call_id.?; ok && len(call_id) == 0 {
-		return opts, make_error(.Usage, "--parent-tool-call-id requires an id")
 	}
 	return opts, ok_error()
 }

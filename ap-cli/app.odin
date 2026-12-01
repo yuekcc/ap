@@ -76,7 +76,7 @@ ap 不会隐式读取 stdin。
 
 会话:
   -s, --session <id>          恢复当前项目内的指定 session
-  -c, --continue              恢复当前项目内最近的根 session
+  -c, --continue              恢复当前项目内最近的 session
       --fork-session          与 -s / -c 连用，复制历史到新 session
 
 agent 与模型:
@@ -110,11 +110,6 @@ agent 与模型:
       --debug                 输出 debug 日志到 stderr
       --help                  显示帮助
       --version               显示版本
-
-子代理内部参数:
-      --parent-session-id <id>
-      --parent-tool-call-id <id>
-      --agent-depth <n>
 
 退出码: 0 正常, 1 内部错误, 2 用法/配置, 3 provider, 4 工具基础设施,
         130 SIGINT, 143 SIGTERM

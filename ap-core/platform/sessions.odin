@@ -24,12 +24,11 @@ next_line :: proc(it: ^Line_Iterator) -> (line: string, ok: bool) {
 	return rest[:idx], true
 }
 
-// session 发现只需要 session_start 的两个字段，不需要完整事件 schema。
+// session 发现只需要知道一行是不是 session_start，不需要完整事件 schema。
 // platform 是叶子包，import 不了 protocol；这里的 "session_start" 必须与
 // protocol.EVENT_SESSION_START 保持一致。
 Session_Start_Probe :: struct {
-	type:              string         `json:"type"`,
-	parent_session_id: Maybe(string) `json:"parent_session_id"`,
+	type: string `json:"type"`,
 }
 
 // 返回 project 目录下的 session id；目录不存在时返回空列表而不是错误。
@@ -69,7 +68,6 @@ session_is_root :: proc(project: Project, session_id: string) -> (bool, i64, Err
 	}
 	defer delete(data)
 
-	last_is_parent := false
 	found := false
 	it := Line_Iterator{data = string(data)}
 	for {
@@ -80,8 +78,6 @@ session_is_root :: proc(project: Project, session_id: string) -> (bool, i64, Err
 		ev: Session_Start_Probe
 		if json.unmarshal(transmute([]byte)line, &ev, json.DEFAULT_SPECIFICATION, context.temp_allocator) == nil {
 			if ev.type == "session_start" {
-				_, is_parent := ev.parent_session_id.?
-				last_is_parent = is_parent
 				found = true
 			}
 		}
@@ -91,10 +87,10 @@ session_is_root :: proc(project: Project, session_id: string) -> (bool, i64, Err
 		return false, 0, errorf("session %s has no session_start", session_id)
 	}
 	mtime := time.time_to_unix_nano(info.modification_time)
-	return !last_is_parent, mtime, ok_error()
+	return true, mtime, ok_error()
 }
 
-// 返回最近的根 session id（调用方拥有返回的字符串）。
+// 返回最近的 session id（调用方拥有返回的字符串）。
 find_latest_root_session :: proc(project: Project) -> (string, Error) {
 	ids, ierr := session_ids(project)
 	if !is_ok(ierr) {
@@ -120,7 +116,7 @@ find_latest_root_session :: proc(project: Project) -> (string, Error) {
 		}
 	}
 	if len(best) == 0 {
-		return "", errorf("no root session found in project %s", project.hash)
+		return "", errorf("no session found in project %s", project.hash)
 	}
 	return strings.clone(best, context.allocator), ok_error()
 }

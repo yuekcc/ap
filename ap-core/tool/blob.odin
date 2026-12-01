@@ -5,7 +5,7 @@ import "../protocol"
 
 import "base:runtime"
 
-// 读取 text 块：优先解析 blob 引用。task 与 context 投影共用。
+// 读取 text 块：优先解析 blob 引用。context 投影用它还原工具结果。
 content_block_text :: proc(
 	project: platform.Project,
 	block:   protocol.Content_Block,

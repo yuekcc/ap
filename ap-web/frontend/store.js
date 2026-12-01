@@ -16,7 +16,6 @@ import {
 	applyTurnDone,
 	clampPanelWidth,
 	createState,
-	fileName,
 	formatTokenCount,
 	groupSessionsByTime,
 	ingestHistory,
@@ -130,18 +129,6 @@ export function createStore() {
 
 	// 排序菜单按钮的提示：当前按什么排。
 	const sortLabel = computed(() => (sortOrder() === "name" ? "名称" : "最近活动"));
-
-	// 「当前修改的文件」：本会话最近一次 write_file / edit_file 的 file_path。
-	const currentFile = computed(() => {
-		const list = items();
-		for (let index = list.length - 1; index >= 0; index -= 1) {
-			const item = list[index];
-			if (item?.kind === "tool" && item.path) return item.path;
-		}
-		return "";
-	});
-
-	const currentFileName = computed(() => fileName(currentFile()));
 
 	// 窄屏时两个侧栏都是浮层，浮层打开时盖一层可点击的遮罩。
 	const railVisible = computed(() =>
@@ -468,8 +455,6 @@ export function createStore() {
 		sortedSessions,
 		sessionGroups,
 		sortLabel,
-		currentFile,
-		currentFileName,
 		railVisible,
 		sessionsVisible,
 		overlayOpen,

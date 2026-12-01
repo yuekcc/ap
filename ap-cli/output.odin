@@ -127,7 +127,7 @@ output_raw :: proc(out: ^Output_State, chunk: string) {
 	out.stderr_spaced = false
 }
 
-// 行式内容：子代理输出等逐行文本，同一块内连续追加。
+// 行式内容：重试提示等逐行文本，同一块内连续追加。
 output_line :: proc(out: ^Output_State, line: string) {
 	if len(line) == 0 {
 		return
@@ -162,7 +162,7 @@ output_tool_update :: proc(user: rawptr, tool_call_id, chunk: string) {
 output_progress :: proc(user: rawptr, style: apcore.Progress_Style, line: string) {
 	out := (^Output_State)(user)
 	if out.format == .Text {
-		// text 已经由 transcript 事件渲染工具行与错误；这里只剩子代理输出等行式内容。
+		// text 已经由 transcript 事件渲染工具行与错误；这里只剩重试提示等行式内容。
 		if style == .Line {
 			console_progress_line(&out.console, line)
 		}

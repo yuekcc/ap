@@ -24,7 +24,7 @@ Session_Request :: struct {
 	project:           platform.Project,
 	settings:          ^Settings,
 	registry:          tool.Registry,
-	source_session_id: string, // Resume 且为空时取最近的根 session
+	source_session_id: string, // Resume 且为空时取最近的 session
 
 	// prompt / tools / agent_name / model 只在新 session 生效；恢复 / fork 使用冻结值。
 	// max_steps / max_tokens 不在 session_start 中冻结，恢复时仍取本次设置。
@@ -32,11 +32,8 @@ Session_Request :: struct {
 	model:               string, // 空 = 用 Settings.model
 	max_steps:           int,    // 0 = 用 Settings.max_steps
 	max_tokens:          int,    // 0 = 用 Settings.max_tokens
-	agent_depth:         int,
-	// false 关闭自动交接（--no-handoff）。agent_depth > 0 时引擎自己也会关掉。
+	// false 关闭自动交接（--no-handoff）。
 	auto_handoff:        bool,
-	parent_session_id:   Maybe(string),
-	parent_tool_call_id: Maybe(string),
 
 	base_system_prompt: Maybe(string), // 空 = 用 SDK 内置 base
 	prompt_sections:    []string,      // 按顺序 append；空串跳过
@@ -47,7 +44,6 @@ Session_Info :: struct {
 	session_id:    string,
 	model:         string,
 	agent_name:    string,
-	agent_depth:   int,
 	system_prompt: string,
 	initial_line:  string, // stream-json 首行
 	warnings:      []string,
@@ -62,7 +58,6 @@ Session :: struct {
 	model:        string,
 	agent_name:   string,
 	session_id:   string,
-	agent_depth:  int,
 	max_steps:    int,
 	max_tokens:   int,
 	auto_handoff: bool,
@@ -82,7 +77,6 @@ Turn_Result :: Loop_Result
 Resolved_Session :: struct {
 	model:         string,
 	agent_name:    string,
-	agent_depth:   int,
 	max_steps:     int,
 	max_tokens:    int,
 	source_id:     string,
@@ -102,7 +96,7 @@ resolve_session :: proc(req: Session_Request) -> (Resolved_Session, Error) {
 	restoring := req.kind != .New
 
 	if restoring {
-		// Resume 与 Fork 都允许 source_session_id 为空：此时取最近根 session。
+		// Resume 与 Fork 都允许 source_session_id 为空：此时取最近 session。
 		// CLI 已保证 --fork-session 必须与 -s / -c 连用。
 		source_id := req.source_session_id
 		if len(source_id) == 0 {
@@ -146,7 +140,6 @@ resolve_session :: proc(req: Session_Request) -> (Resolved_Session, Error) {
 		resolved.events = source_events
 		resolved.model = start.model
 		resolved.agent_name = start.agent_name
-		resolved.agent_depth = start.agent_depth
 
 		// 工具集以 session_start.tools 为准；未知名字跳过并 warning，不终止。
 		if frozen_tools, ok := start.tools.?; ok {
@@ -194,22 +187,7 @@ resolve_session :: proc(req: Session_Request) -> (Resolved_Session, Error) {
 		if req.tools != nil {
 			append(&resolved.warnings, "tool set ignored on restore: session is frozen to its recorded tool set")
 		}
-		if req.parent_session_id != nil || req.parent_tool_call_id != nil || req.agent_depth > 0 {
-			append(&resolved.warnings, "parent/agent-depth arguments ignored on restore")
-		}
 		return resolved, ok_error()
-	}
-
-	if parent_id, ok := req.parent_session_id.?; ok {
-		parent_path := platform.session_file(req.project, parent_id)
-		if !os.exists(parent_path) {
-			return resolved, make_error(
-				.Usage,
-				"parent session %q not found (expected %s)",
-				parent_id,
-				parent_path,
-			)
-		}
 	}
 
 	agent_name := "general"
@@ -229,7 +207,6 @@ resolve_session :: proc(req: Session_Request) -> (Resolved_Session, Error) {
 	if req.max_tokens > 0 {
 		resolved.max_tokens = req.max_tokens
 	}
-	resolved.agent_depth = req.agent_depth
 
 	// 新 session 的未知工具名属于应用层错误；空切片表示零工具。
 	selected, serr := tool.registry_select(&registry, req.tools)
@@ -260,21 +237,18 @@ preview_prompt :: proc(req: Session_Request) -> (Session_Info, Error) {
 		session_id    = resolved.source_id,
 		model         = resolved.model,
 		agent_name    = resolved.agent_name,
-		agent_depth   = resolved.agent_depth,
 		system_prompt = resolved.system_prompt,
 		warnings      = resolved.warnings[:],
 	}
 	return info, ok_error()
 }
 
-// 运行级上下文开关只在新 session 生效；恢复 / fork 时这些参数只 warning，
-// 不能再透传给子代理。
+// 运行级上下文开关只在新 session 生效；恢复 / fork 时这些参数只 warning。
 make_session :: proc(
 	req: Session_Request,
 	resolved: Resolved_Session,
 	store: Transcript_Store,
 	session_id: string,
-	agent_depth: int,
 	events: []Event,
 ) -> Session {
 	return {
@@ -286,7 +260,6 @@ make_session :: proc(
 		model        = resolved.model,
 		agent_name   = resolved.agent_name,
 		session_id   = session_id,
-		agent_depth  = agent_depth,
 		max_steps    = resolved.max_steps,
 		max_tokens   = resolved.max_tokens,
 		auto_handoff = req.auto_handoff,
@@ -297,14 +270,12 @@ make_session :: proc(
 make_info :: proc(
 	resolved: Resolved_Session,
 	session_id: string,
-	agent_depth: int,
 	initial_line: string,
 ) -> Session_Info {
 	return {
 		session_id    = session_id,
 		model         = resolved.model,
 		agent_name    = resolved.agent_name,
-		agent_depth   = agent_depth,
 		system_prompt = resolved.system_prompt,
 		initial_line  = initial_line,
 		warnings      = resolved.warnings[:],
@@ -320,7 +291,6 @@ session_open :: proc(req: Session_Request) -> (Session, Session_Info, Error) {
 	store: Transcript_Store
 	session_id := ""
 	var_events: []Event
-	agent_depth := resolved.agent_depth
 
 	if req.kind == .New {
 		session_id = new_session_id()
@@ -353,27 +323,17 @@ session_open :: proc(req: Session_Request) -> (Session, Session_Info, Error) {
 			content_ref   = var_ref,
 			content_bytes = var_bytes,
 		}
-		line, evs, aerr := append_session_start(
-			&store,
-			start,
-			session_id,
-			agent_depth,
-			req.parent_session_id,
-			req.parent_tool_call_id,
-			"",
-		)
+		line, evs, aerr := append_session_start(&store, start, session_id, "")
 		if !is_ok(aerr) {
 			transcript_close(&store)
 			return {}, {}, aerr
 		}
 		var_events = evs
-		session := make_session(req, resolved, store, session_id, agent_depth, var_events)
-		return session, make_info(resolved, session_id, agent_depth, line), ok_error()
+		session := make_session(req, resolved, store, session_id, var_events)
+		return session, make_info(resolved, session_id, line), ok_error()
 	}
 
 	// Resume / Fork
-	parent_session_id := resolved.start.parent_session_id
-	parent_tool_call_id := resolved.start.parent_tool_call_id
 	if req.kind == .Fork {
 		forked_id := new_session_id()
 		forked, ferr := fork_transcript(req.project, resolved.source_id, forked_id, req.settings)
@@ -382,9 +342,6 @@ session_open :: proc(req: Session_Request) -> (Session, Session_Info, Error) {
 		}
 		store = forked
 		session_id = forked_id
-		agent_depth = 0
-		parent_session_id = nil
-		parent_tool_call_id = nil
 	} else {
 		resumed, resume_err := resume_transcript_store(req.project, resolved.source_id, req.settings)
 		if !is_ok(resume_err) {
@@ -394,22 +351,14 @@ session_open :: proc(req: Session_Request) -> (Session, Session_Info, Error) {
 		session_id = resolved.source_id
 	}
 
-	line, evs, aerr := append_session_start(
-		&store,
-		resolved.start,
-		session_id,
-		agent_depth,
-		parent_session_id,
-		parent_tool_call_id,
-		resolved.source_id,
-	)
+	line, evs, aerr := append_session_start(&store, resolved.start, session_id, resolved.source_id)
 	if !is_ok(aerr) {
 		transcript_close(&store)
 		return {}, {}, aerr
 	}
 	var_events = evs
-	session := make_session(req, resolved, store, session_id, agent_depth, var_events)
-	return session, make_info(resolved, session_id, agent_depth, line), ok_error()
+	session := make_session(req, resolved, store, session_id, var_events)
+	return session, make_info(resolved, session_id, line), ok_error()
 }
 
 turn_run :: proc(
@@ -427,7 +376,6 @@ turn_run :: proc(
 		s.model,
 		s.agent_name,
 		s.session_id,
-		s.agent_depth,
 		s.max_steps,
 		s.max_tokens,
 		cancel,
@@ -465,10 +413,7 @@ session_close :: proc(s: ^Session, opts: Close_Options) -> (string, Error) {
 append_session_start :: proc(
 	store: ^Transcript_Store,
 	start: Session_Start_Event,
-	session_id: string,
-	agent_depth: int,
-	parent_session_id, parent_tool_call_id: Maybe(string),
-	resumed_from: string,
+	session_id, resumed_from: string,
 ) -> (string, []Event, Error) {
 	var_resumed: Maybe(string)
 	if len(resumed_from) > 0 {
@@ -484,9 +429,6 @@ append_session_start :: proc(
 		model               = start.model,
 		provider            = start.provider,
 		agent_name          = start.agent_name,
-		agent_depth         = agent_depth,
-		parent_session_id   = parent_session_id,
-		parent_tool_call_id = parent_tool_call_id,
 		resumed_from        = var_resumed,
 		tools               = start.tools,
 		content_ref         = start.content_ref,

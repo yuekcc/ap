@@ -38,7 +38,7 @@ Loop 只看 `Provider_Error.retryable`，不重新按 kind 分类。Provider 把
 
 ## 上下文超限
 
-`context_too_long` 不进入上述重试循环。预算关闭（`context_window_tokens = 0`）、`--no-handoff` 或 `agent_depth > 0` 时行为不变：Loop 写专用 `error` 与 `turn_end(context_too_long)`，退出 3。
+`context_too_long` 不进入上述重试循环。预算关闭（`context_window_tokens = 0`）或 `--no-handoff` 时行为不变：Loop 写专用 `error` 与 `turn_end(context_too_long)`，退出 3。
 
 开启自动交接时有两级纠正：
 
@@ -59,10 +59,9 @@ Loop 只看 `Provider_Error.retryable`，不重新按 kind 分类。Provider 把
 
 1. `bash` 无法启动子进程。
 2. `bash` 的管道读取或 wait 失败。
-3. `task` 无法启动子代理，或子代理进程的管道与 wait 失败。
-4. 工具参数需要写 blob 但写入失败。
+3. 工具参数需要写 blob 但写入失败。
 
-前三种由工具结果带 `fatal=true`。Loop 写本工具的 `tool_execution_end`，再写 `error(scope=tool)`，然后返回 `.Tool`。同一 step 中尚未执行的 tool call 被跳过，没有 start 与 end。该路径不写 `turn_end`，`ap-cli` 写 `session_end(reason=error)`，退出 4。
+前两种由工具结果带 `fatal=true`。Loop 写本工具的 `tool_execution_end`，再写 `error(scope=tool)`，然后返回 `.Tool`。同一 step 中尚未执行的 tool call 被跳过，没有 start 与 end。该路径不写 `turn_end`，`ap-cli` 写 `session_end(reason=error)`，退出 4。
 
 工具参数 blob 写入失败发生在 `tool_execution_start` 之前。Loop 写 `error(scope=session)`，跳过本次及本 step 剩余工具，返回 `.Tool`。
 
@@ -87,10 +86,9 @@ bash 超时与输出超限会先终止整棵进程树，再返回 `ok=false`。�
 取消通过 `Cancel_Token` 传播。
 
 1. `platform.http_stream` 的进度回调看到标志后返回非 0，libcurl 中止请求；`provider_stream` 把结果归为 `cancelled`。
-2. `run_child` 的轮询看到标志后终止进程树。bash 与 task 共用这条路径。
-3. 子代理是独立 `ap` 进程。父进程终止它的进程树，不等待它自己写完 `session_end`。
-4. Unix 先按 PPid 递归收集后代，发送 SIGTERM，2 秒后对同一快照发送 SIGKILL。Windows 优先 `TerminateJobObject`，失败时 `taskkill /T /F`。
-5. 已经产生的副作用不回滚。写了一半的文件、执行过的命令、残留的 blob 临时文件都按实际状态保留。
+2. `run_child` 的轮询看到标志后终止进程树。
+3. Unix 先按 PPid 递归收集后代，发送 SIGTERM，2 秒后对同一快照发送 SIGKILL。Windows 优先 `TerminateJobObject`，失败时 `taskkill /T /F`。
+4. 已经产生的副作用不回滚。写了一半的文件、执行过的命令、残留的 blob 临时文件都按实际状态保留。
 
 取消的事件顺序取决于发生位置：
 
@@ -113,7 +111,6 @@ bash 超时与输出超限会先终止整棵进程树，再返回 `ok=false`。�
 | LLM 低速 | 1 字节每秒，持续 120s | 固定 | `timeout`，可重试 |
 | 单个 bash | `min(tool_timeout_ms, 600000)`，默认 120000ms | `tool_timeout_ms`、调用参数 `timeout_ms` | 终止进程树，返回 `ok=false` |
 | bash 超时参数上限 | 600000ms | 固定 | 超过上限按参数错误返回 |
-| 单个 task | 无 | 无 | 子代理自己的 LLM 与 bash 超时生效 |
 | 单个 turn | 无墙钟上限 | `max_steps` 控制步数 | 达到上限写 `turn_end(max_steps)` |
 
 bash 的 `timeout_ms` 必须为正数，且不超过 600000。超时不是 fatal，作为 tool result 返回。

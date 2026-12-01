@@ -13,7 +13,7 @@ ap 有四种进程形态，共用同一套 SDK 或进程协议。
 | Windows 托盘 | `cmd/ap-tray` 调 `aptray.run` | 启动时拉起同目录 `ap-web.exe`，并记录进程句柄 | 无 stdin/stdout，只处理 Win32 托盘消息 |
 | 决策器 | `cmd/magi-cli` 调 `magi.run` | 进程内 import `apcore` | 决议写 stdout，进度写 stderr |
 
-ap 本体只有一条控制流。一个 turn 内按顺序执行 step 和工具，没有工作线程池。ap 创建的子进程只有两类：`bash` 工具启动的 shell，以及 `task` 工具启动的子代理。两者都在取消时终止整棵进程树。`bash` 另有超时，超时同样终止整棵进程树；`task` 本身不设超时。
+ap 本体只有一条控制流。一个 turn 内按顺序执行 step 和工具，没有工作线程池。ap 创建的子进程只有一类：`bash` 工具启动的 shell。取消和超时都终止整棵进程树。
 
 `ap-tui` 与 `ap-web` 不链接 agent 代码。它们每轮拼出 `ap --print0 --output-format stream-json`，把提示词写入子进程 stdin，逐行解析 stdout。前端只理解 `ap-core/protocol` 的宽松事件结构和 `ap-core/client` 的进程辅助。`ap-tui` 直接读 transcript 做历史重放。`ap-web` 还维护 HTTP/SSE 连接和按 session 的单飞。
 
@@ -27,7 +27,7 @@ ap 本体只有一条控制流。一个 turn 内按顺序执行 step 和工具�
 | --- | --- | --- |
 | `cmd/*` | 解析后调用对应库的 `run` | 不承载业务逻辑 |
 | `ap-cli`（`apcli`） | argv、环境发现、`settings.json(c)`、agent 定义、prompt sections、输出、退出码、信号、组装 | 不 import engine，不含 loop 或 provider |
-| `ap-cli/tools`（`aptools`） | 五个内置工具、`Tool_Config`、进程树、子代理启动 | 不写 transcript 事件，不控制 loop |
+| `ap-cli/tools`（`aptools`） | 两个内置工具、`Tool_Config` 与进程树 | 不写 transcript 事件，不控制 loop |
 | `ap-cli/skills`（`apskills`） | 技能发现、frontmatter、提示词块、`--list-skills` | 不执行技能正文 |
 | `apcore` | 接收 `Config`、定位 project、组装 `Session_Request`、暴露会话生命周期、日志入口 | 不读 argv、环境变量或 `settings.json(c)`，不写 stdout，不装信号，不决定退出码 |
 | `ap-core/engine` | session、loop、provider、context、transcript 的编排 | 不 import `apcore`、`ap-cli` 或前端 |
@@ -168,9 +168,6 @@ Session_Options :: struct {
 	model:               string,
 	max_steps:           int,
 	max_tokens:          int,
-	agent_depth:         int,
-	parent_session_id:   Maybe(string),
-	parent_tool_call_id: Maybe(string),
 	base_system_prompt:  Maybe(string),
 	prompt_sections:     []string,
 	tools:               []string,
@@ -239,19 +236,17 @@ Tool :: struct {
 }
 
 Tool_Context :: struct {
-	cwd:               string,
-	project:           platform.Project,
-	cancel:            ^platform.Cancel_Token,
-	session_id:        string,
-	parent_session_id: Maybe(string),
-	tool_call_id:      string,
-	agent_name:        string,
-	agent_depth:       int,
-	transcript_path:   string,
-	on_update:         proc(user: rawptr, chunk: string),
-	update_user:       rawptr,
-	on_progress:       proc(user: rawptr, kind: Progress_Kind, line: string),
-	progress_user:     rawptr,
+	cwd:             string,
+	project:         platform.Project,
+	cancel:          ^platform.Cancel_Token,
+	session_id:      string,
+	tool_call_id:    string,
+	agent_name:      string,
+	transcript_path: string,
+	on_update:       proc(user: rawptr, chunk: string),
+	update_user:     rawptr,
+	on_progress:     proc(user: rawptr, kind: Progress_Kind, line: string),
+	progress_user:   rawptr,
 }
 
 registry_init :: proc(tools: []Tool) -> (Registry, platform.Error)
@@ -288,7 +283,7 @@ turn_run :: proc(options: ^Turn_Options, prompt: string, callbacks: Turn_Callbac
 resolve_agent_bin :: proc(configured: Maybe(string)) -> (string, Error)
 ```
 
-`Turn_Callbacks` 同时提供结构化事件和原始行。`on_event_line` 让 SSE 原样转发 ap 的 JSON 行，避免重新序列化丢掉字段。子代理没有独立的 `subagent_run` 接口，它由 `ap-cli/tools` 里的 `task` 工具启动当前 ap 可执行文件。
+`Turn_Callbacks` 同时提供结构化事件和原始行。`on_event_line` 让 SSE 原样转发 ap 的 JSON 行，避免重新序列化丢掉字段。
 
 ## 契约
 
@@ -319,14 +314,14 @@ resolve_agent_bin :: proc(configured: Maybe(string)) -> (string, Error)
 7. 由 `-s`、`-c`、`--fork-session` 决定 `Session_Kind`。
 8. 读取提示词。`--print-system-prompt` 跳过这一步。
 9. 新 session 才加载 agent 定义，按 CLI、agent、settings 的优先级合并 model 与 max_steps，读取 `$AP_CONFIG/SYSTEM.md`，发现技能。
-10. 构造工具注册表。新 session 再按 agent 白名单与 `max_agent_depth` 选出工具集。
+10. 构造工具注册表。新 session 再按 agent 白名单选出工具集。
 11. 新 session 组装 prompt sections。顺序是 `## Environment`、`## Available skills`、`## Global memory`、`## Project memory`、`## Agent definition`。
 12. `apcore.env_open`。它确保配置目录可写，再次规范化 cwd，打开 project 目录，建立不可变注册表。
 13. `preview_prompt` 或 `session_open`。新 session 在这里写 `session_start`，必要时把 system prompt 写入 blob。恢复与 fork 也追加一条新的 `session_start`。
 14. 安装信号处理器，初始化输出，`stream-json` 立即写出 `session_start` 行。
 15. `turn_run`。
 
-恢复与 fork 跳过第 9 步到第 11 步里只属于新 session 的部分。`model`、`agent_name`、system prompt、工具集、cwd 与 `agent_depth` 取自冻结的 `session_start`。冲突参数只产生 warning。
+恢复与 fork 跳过第 9 步到第 11 步里只属于新 session 的部分。`model`、`agent_name`、system prompt、工具集与 cwd 取自冻结的 `session_start`。冲突参数只产生 warning。
 
 ### 退出顺序
 
@@ -352,7 +347,7 @@ resolve_agent_bin :: proc(configured: Maybe(string)) -> (string, Error)
 
 1. transcript 是唯一事实来源。`Session.events` 是已读事件的缓存，可以从 transcript 重建。
 2. 只存在于内存的对话内容不允许出现。流式增量只用于实时展示，不参与恢复。
-3. 配置与 agent 定义是外部输入，不写入 transcript。`session_start` 冻结 system prompt、model、provider、agent、agent_depth、cwd、工具集与父子 session 关系。
+3. 配置与 agent 定义是外部输入，不写入 transcript。`session_start` 冻结 system prompt、model、provider、agent、cwd 与工具集。
 4. blob 是 transcript 的一部分。它按引用计入，内容寻址，只读，由用户清理。
 5. 工具注册表在 session 期间不可变。宿主配置通过 `Tool.user` 绑定，注册表本身不保存会话状态。
 6. usage 以 `turn_end` 为准。`session_close` 重读全部 `turn_end` 求和，优先采用这个总和。

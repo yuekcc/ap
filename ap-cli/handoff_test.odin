@@ -89,7 +89,6 @@ test_cli_build_new_session_opts_precedence :: proc(t: ^testing.T) {
 		max_tokens = 4096,
 		blob_threshold_bytes = 4096,
 	}
-	tool_cfg := apcli_test_tool_config(dir)
 	registry, rerr := apcore.registry_init(make([]apcore.Tool, 0))
 	testing.expect_value(t, rerr.kind, apcore.Error_Kind.None)
 
@@ -99,7 +98,6 @@ test_cli_build_new_session_opts_precedence :: proc(t: ^testing.T) {
 		dir,
 		dir,
 		"",
-		&tool_cfg,
 		&registry,
 	)
 	testing.expect_value(t, err.code, Exit_Code.OK)
@@ -115,7 +113,6 @@ test_cli_build_new_session_opts_precedence :: proc(t: ^testing.T) {
 		dir,
 		dir,
 		"",
-		&tool_cfg,
 		&registry,
 	)
 	testing.expect_value(t, ok.code, Exit_Code.OK)

@@ -802,54 +802,6 @@ body {
   margin-top: 18px;
 }
 
-/* 本会话最近改写的文件：消息区上方的右对齐小胶囊，不随消息滚动。 */
-.thread-file {
-  display: flex;
-  justify-content: flex-end;
-  padding: 10px 28px 0;
-}
-
-.thread-file__btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  padding: 4px 10px;
-  border: 1px solid var(--separator-soft);
-  border-radius: 999px;
-  background: var(--bg);
-  color: var(--fg-2);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0;
-  cursor: pointer;
-  transition: background-color 0.12s var(--ease-out), color 0.12s var(--ease-out);
-}
-
-.thread-file__btn svg {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  color: var(--fg-3);
-}
-
-.thread-file__btn:hover {
-  background: var(--fill-2);
-  color: var(--fg);
-}
-
-.thread-file__btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.thread-file__name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .messages__empty {
   display: flex;
   flex-direction: column;
@@ -1584,10 +1536,6 @@ body {
 
   .messages > * + * {
     margin-top: 16px;
-  }
-
-  .thread-file {
-    padding: 8px 14px 0;
   }
 
   .scroll-bottom {

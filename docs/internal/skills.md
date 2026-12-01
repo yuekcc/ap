@@ -25,7 +25,6 @@
 7. 恢复 session 不重新扫描。system prompt 在 `session_start` 冻结。
 8. `--no-skills` 关闭发现与注入，但不改变 `--list-skills`。
 
-子代理是独立 ap 进程，会按子进程的启动目录重新发现一次。`task` 不改变工作目录，通常得到与父进程相同的清单。
 
 ## SKILL.md 格式
 
@@ -109,6 +108,5 @@ ap --list-skills
 
 - [cli-and-config.md](cli-and-config.md)：`--list-skills` 与 `--no-skills` 在 CLI 中的处理顺序。
 - [context-management.md](context-management.md)：技能小节的完整顺序与 system prompt 组装。
-- [subagents.md](subagents.md)：子代理如何重新发现技能。
 - [tools.md](tools.md)：`read_file` 与 `bash` 的读取边界。
 - [dependencies.md](dependencies.md)：`ap-cli/skills` 的 import 约束。

@@ -247,14 +247,15 @@ test_find_latest_root_session :: proc(t: ^testing.T) {
 	}
 	os.make_directory_all(project.dir)
 
-	root_line := `{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_root","content":"sys","cwd":"/x","model":"m","provider":"p","agent_name":"general","agent_depth":0,"parent_session_id":null}`
-	child_line := `{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_child","content":"sys","cwd":"/x","model":"m","provider":"p","agent_name":"general","agent_depth":1,"parent_session_id":"ses_root"}`
-	test_write_file(fmt.tprintf("%s/ses_root.jsonl", dir), strings.concatenate({root_line, "\n"}))
-	test_write_file(fmt.tprintf("%s/ses_child.jsonl", dir), strings.concatenate({child_line, "\n"}))
+	old_line := `{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_old","content":"sys","cwd":"/x","model":"m","provider":"p","agent_name":"general"}`
+	new_line := `{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_new","content":"sys","cwd":"/x","model":"m","provider":"p","agent_name":"general"}`
+	test_write_file(fmt.tprintf("%s/ses_old.jsonl", dir), strings.concatenate({old_line, "\n"}))
+	time.sleep(10 * time.Millisecond)
+	test_write_file(fmt.tprintf("%s/ses_new.jsonl", dir), strings.concatenate({new_line, "\n"}))
 
 	found, err := client.find_latest_root_session(project)
 	testing.expect_value(t, err.message, "")
-	testing.expect_value(t, found, "ses_root")
+	testing.expect_value(t, found, "ses_new")
 }
 
 @(test)
@@ -272,7 +273,7 @@ test_replay_session :: proc(t: ^testing.T) {
 
 	transcript := strings.concatenate(
 		{
-			`{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_1","content":"sys","cwd":"/x","model":"m","provider":"p","agent_name":"general","agent_depth":0,"parent_session_id":null}`,
+			`{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_1","content":"sys","cwd":"/x","model":"m","provider":"p","agent_name":"general"}`,
 			"\n",
 			`{"v":1,"seq":1,"ts":2,"type":"user_message","content":"hello"}`,
 			"\n",
@@ -324,7 +325,7 @@ test_replay_session_resolves_blobs :: proc(t: ^testing.T) {
 
 	transcript := strings.concatenate(
 		{
-			`{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_1","content":"sys","cwd":"/x","model":"m","provider":"p","agent_name":"general","agent_depth":0,"parent_session_id":null}`,
+			`{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_1","content":"sys","cwd":"/x","model":"m","provider":"p","agent_name":"general"}`,
 			"\n",
 			`{"v":1,"seq":1,"ts":2,"type":"message_end","message_id":"m1","content":[{"type":"text","text_ref":"559600820d9e6926bb88d9a39b1be2c31c01682580b6a7eaf50c53611d74493d","text_bytes":10}]}`,
 			"\n",
@@ -365,7 +366,7 @@ test_replay_session_resolves_blobs :: proc(t: ^testing.T) {
 test_on_agent_event_remembers_session :: proc(t: ^testing.T) {
 	app := App{}
 	ev, ok := protocol.parse_stream_event(
-		`{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_x","content":"sys","cwd":"/x","model":"m","provider":"p","agent_name":"general","agent_depth":0,"parent_session_id":null}`,
+		`{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_x","content":"sys","cwd":"/x","model":"m","provider":"p","agent_name":"general"}`,
 	)
 	testing.expect(t, ok)
 	on_agent_event(&app, ev)

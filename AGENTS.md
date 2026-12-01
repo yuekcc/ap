@@ -4,7 +4,7 @@
 
 ## 项目形态
 
-ap 是用 Odin 写的 coding agent。`ap` 本体是一次性 CLI：一条提示词进，一个 turn 出。`ap-tui` 和 `ap-web` 是独立前端，每轮启动一个 `ap` 子进程，通过 `--output-format stream-json` 交互。Windows 另有 `ap-tray`，在系统托盘里启动和重启 `ap-web.exe`。任何协议改动都可能同时影响 CLI、子代理、TUI、Web 和托盘五个消费者。
+ap 是用 Odin 写的 coding agent。`ap` 本体是一次性 CLI：一条提示词进，一个 turn 出。`ap-tui` 和 `ap-web` 是独立前端，每轮启动一个 `ap` 子进程，通过 `--output-format stream-json` 交互。Windows 另有 `ap-tray`，在系统托盘里启动和重启 `ap-web.exe`。任何协议改动都可能同时影响 CLI、TUI、Web 和托盘四个消费者。
 
 ## 环境
 
@@ -49,7 +49,7 @@ odin test ap-tray -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=fal
 | --- | --- | --- |
 | `cmd/ap`、`cmd/ap-tui`、`cmd/ap-web`、`cmd/ap-tray`、`cmd/magi-cli` | 只放 `main`，调用对应库的 `run` | 不承载业务逻辑 |
 | `ap-cli`（`apcli`） | CLI adapter 与组装根：argv、环境变量、`settings.json`、agent、技能、prompt、输出、退出码、信号 | 不直接 import `ap-core/engine` |
-| `ap-cli/tools`（`aptools`） | 五个工具的实现、工具配置、进程树、子代理启动 | 不 import `apcore`、`engine` |
+| `ap-cli/tools`（`aptools`） | 两个工具的实现、工具配置与进程树 | 不 import `apcore`、`engine` |
 | `ap-cli/skills`（`apskills`） | 技能发现、frontmatter、提示词块 | 不 import `apcore`、`engine`、`aptools` |
 | `ap-core`（`apcore`） | SDK 门面，接收显式 `Config` | 不读 argv/env/`settings.json`、不写 stdout、不装信号、不 `os.exit` |
 | `ap-core/engine` | loop、provider、context、transcript、session | 不 import `apcore`、`ap-cli`、前端 |
@@ -70,8 +70,8 @@ odin test ap-tray -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=fal
 2. **transcript 是唯一事实来源。** 不允许出现只在内存里的对话内容。流式增量只用于实时展示，不参与恢复。
 3. **`context_build` 必须是纯函数。** 同一 transcript 和 project 必须得到逐字节相同的 messages。不调用 LLM、不压缩、不写 transcript、不重新扫描记忆或技能。带预算的 `context_build_budgeted` 扩展成「(transcript, budget) 的纯函数」：水位与校准值显式传入，不读环境或时钟。
 4. **恢复以冻结值为准。** `session_start` 中的 system prompt、model、provider、agent、cwd、工具集在恢复和 fork 时不再重算。冲突参数只 warning 并忽略。
-5. **stdout 是机器通道。** `text`、`json`、`stream-json` 的 stdout 只放结果或事件；日志、进度、工具输出走 stderr。子代理的 stdout 是 `stream-json`，stderr 是人类日志。
-6. **取消必须及时。** 设置取消标志、中止 HTTP 请求、终止工具和子代理的进程树。工具要尊重取消并返回 `ok:false`。
+5. **stdout 是机器通道。** `text`、`json`、`stream-json` 的 stdout 只放结果或事件；日志、进度、工具输出走 stderr。
+6. **取消必须及时。** 设置取消标志、中止 HTTP 请求、终止工具的进程树。工具要尊重取消并返回 `ok:false`。
 7. **工具串行且无状态。** 一个 step 内的多个 tool call 按顺序执行，不共享 cwd、环境变量或 shell 变量。
 8. **blob 先写后引用。** blob 必须 fsync 后再追加引用它的事件。blob 缺失时恢复失败，不静默降级。
 9. **不做隐藏的安全拦截。** 当前是全自动、无审批、无沙箱。不要顺手加入审批、沙箱或权限规则；这类变更先写规格。
@@ -90,7 +90,7 @@ odin test ap-tray -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=fal
 | 上下文预算、省略与 handoff | `ap-core/engine/budget.odin`、`handoff.odin`、`config.odin` | `budget_test.odin`、`docs/context-management.md`、`docs/proposals/context-budget-and-handoff.md` |
 | handoff 的参数与新 session | `ap-cli/run.odin`、`options.odin`、`output.odin` | `options_test.odin`、`handoff_test.odin`、`docs/cli-and-config.md` |
 | 应用层 prompt sections | `ap-cli/prompt.odin` | `prompt_test.odin`、`docs/context-management.md` |
-| agent 定义解析 | `ap-cli/agent.odin` | `docs/subagents.md` |
+| agent 定义解析 | `ap-cli/agent.odin` | `docs/14-agents.md` |
 | 技能发现 | `ap-cli/skills/skills.odin` | `docs/skills.md` |
 | 内置工具 | `ap-cli/tools/definitions.odin`、对应的 `tool_*.odin` | `docs/tools.md`、工具测试；新增工具还要先改规格 |
 | Loop 或重试 | `ap-core/engine/loop.odin` | `loop_test.odin`、`docs/react-loop-and-session.md`、`docs/errors-and-cancellation.md` |

@@ -6,7 +6,7 @@ import "core:encoding/json"
 
 // ---- 工具契约 ----
 //
-// SDK 只定义工具的形状与执行管线；具体工具（文件、bash、子代理）属于应用层。
+// SDK 只定义工具的形状与执行管线；具体工具（文件、bash）属于应用层。
 // Tool.user 是宿主绑定的不透明配置，SDK 不解释。
 
 Progress_Kind :: enum {
@@ -45,15 +45,13 @@ Tool_Result :: struct {
 }
 
 Tool_Context :: struct {
-	cwd:               string,
-	project:           platform.Project,
-	cancel:            ^platform.Cancel_Token,
-	session_id:        string,
-	parent_session_id: Maybe(string),
-	tool_call_id:      string,
-	agent_name:        string,
-	agent_depth:       int,
-	transcript_path:   string,
+	cwd:             string,
+	project:         platform.Project,
+	cancel:          ^platform.Cancel_Token,
+	session_id:      string,
+	tool_call_id:    string,
+	agent_name:      string,
+	transcript_path: string,
 
 	on_update:     proc(user: rawptr, chunk: string),
 	update_user:   rawptr,

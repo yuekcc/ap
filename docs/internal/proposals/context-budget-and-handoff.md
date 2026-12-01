@@ -206,7 +206,7 @@ estimated = estimate_tokens(当前请求) * ratio_percent / 100
 
 1. 第一次收到 `context_too_long`：把 `limit_tokens` 临时设为 `target * CONTEXT_ELIDE_TARGET_PERCENT / 2`，重新省略投影，再发一次同一 step 的请求。此过程不写 `error` 事件、不增加 step、不写 `turn_end`，只在 stderr 写一行 `[context] provider rejected request as too long; recomputing with tighter budget`。
 2. 第二次仍 `context_too_long`：进入 handoff 流程。
-3. `--no-handoff` 或 `agent_depth > 0`：不重算也不交接，维持现状（写 `error`、`turn_end(stop_reason=context_too_long)`、退出 3）。
+3. `--no-handoff`：不重算也不交接，维持现状（写 `error`、`turn_end(stop_reason=context_too_long)`、退出 3）。
 
 ### 生成交接文档
 
@@ -336,7 +336,6 @@ Source session: <source_session_id>
 
 - `--handoff` 与 `--print-system-prompt` 互斥，退出 2。
 - 源 session 没有任何 `user_message` 时 `--handoff` 退出 2。
-- 子代理进程不传 `--handoff`、不传 `--no-handoff`；自动交接在 `agent_depth > 0` 时禁用。子代理的职责是回一个结论，不是开新 session。
 - `magi` 直接调 `apcore`，启用预算但不启用交接。任一角色上下文超限按该角色失败处理，沿用现有「成员失败按否决」语义。
 
 `stop_reason` 新增取值 `handoff`。
@@ -417,7 +416,7 @@ CLI: stop_reason == handoff 时创建携带交接文本的新 session
 - 桩文本逐字节固定（防格式化漂移）。
 - `context_too_long` 纠正路径：假 provider 第一次返回超限、第二次成功 → 无 `error` 事件、step 数不变。
 - 纠正两次都失败 → 走交接。
-- `--no-handoff` 与 `agent_depth > 0` → 维持现状，退出路径与事件序列不变。
+- `--no-handoff` → 维持现状，退出路径与事件序列不变。
 - 交接成功：`handoff` 事件字段完整、blob 先于事件、`stop_reason=handoff`。
 - 交接调用：system 消息是「冻结 prompt + `handoff.md`」，且不以 `tools` 字段 出现；请求里省略 `tools`。
 - 交接调用的 `max_tokens` 等于 `handoff_max_tokens`，不取 `--max-tokens`。
@@ -434,7 +433,6 @@ CLI（`odin test ap-cli`）：
 - `--handoff "<prompt>"` 在新 session 里跑该 turn，`json` 输出里 `handoff.session_id` 指向它。
 - 交接成功时退出 0 且 `stop_reason=handoff`；`--no-handoff` 时退出 3。
 - `text` 格式下交接文档不进 stdout，新 session id 进 stderr。
-- 子代理启动参数不含 `--handoff`。
 
 前端与集成：核对 `ap-tui`、`ap-web` 对 `stop_reason=handoff` 不做错误处理（读代码 + 必要时补最小测试）。`npm --prefix ap-web test` 若有解析相关用例需同步。
 

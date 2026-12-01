@@ -41,7 +41,8 @@ test_resolve_fork_without_explicit_source_uses_latest_root :: proc(t: ^testing.T
 	project, perr := platform.open_project(config_dir, root)
 	testing.expect(t, platform.is_ok(perr))
 
-	line := `{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_root","content":"sys","cwd":"/x","model":"m","provider":"p","agent_name":"general","agent_depth":0,"parent_session_id":null}`
+	// v1 transcript 的子代理字段已从 schema 删除，恢复时仍必须容忍。
+	line := `{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_root","content":"sys","cwd":"/x","model":"m","provider":"p","agent_name":"general","agent_depth":1,"parent_session_id":"ses_parent"}`
 	test_write_file(platform.session_file(project, "ses_root"), fmt.tprintf("%s\n", line))
 
 	settings := settings_defaults()
@@ -134,7 +135,7 @@ test_resolve_new_unknown_tool_is_usage_error :: proc(t: ^testing.T) {
 test_resolve_restore_warns_and_uses_frozen_tools :: proc(t: ^testing.T) {
 	project, _, dir := test_session_project(t, "resolve-restore-switches")
 	defer test_cleanup(dir)
-	line := `{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_root","content":"frozen prompt","cwd":"/x","model":"m","provider":"p","agent_name":"general","agent_depth":0,"parent_session_id":null,"tools":["read_file"]}`
+	line := `{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_root","content":"frozen prompt","cwd":"/x","model":"m","provider":"p","agent_name":"general","tools":["read_file"]}`
 	test_write_file(platform.session_file(project, "ses_root"), fmt.tprintf("%s\n", line))
 
 	settings := settings_defaults()
@@ -167,7 +168,7 @@ test_resolve_restore_warns_and_uses_frozen_tools :: proc(t: ^testing.T) {
 test_resolve_restore_skips_unknown_frozen_tools :: proc(t: ^testing.T) {
 	project, _, dir := test_session_project(t, "resolve-restore-unknown")
 	defer test_cleanup(dir)
-	line := `{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_unknown","content":"frozen prompt","cwd":"/x","model":"m","provider":"p","agent_name":"general","agent_depth":0,"parent_session_id":null,"tools":["read_file","gone"]}`
+	line := `{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_unknown","content":"frozen prompt","cwd":"/x","model":"m","provider":"p","agent_name":"general","tools":["read_file","gone"]}`
 	test_write_file(platform.session_file(project, "ses_unknown"), fmt.tprintf("%s\n", line))
 
 	settings := settings_defaults()
@@ -190,7 +191,7 @@ test_resolve_restore_skips_unknown_frozen_tools :: proc(t: ^testing.T) {
 test_resolve_restore_old_transcript_uses_all_tools :: proc(t: ^testing.T) {
 	project, _, dir := test_session_project(t, "resolve-restore-old")
 	defer test_cleanup(dir)
-	line := `{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_old","content":"old prompt","cwd":"/x","model":"m","provider":"p","agent_name":"general","agent_depth":0,"parent_session_id":null}`
+	line := `{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_old","content":"old prompt","cwd":"/x","model":"m","provider":"p","agent_name":"general"}`
 	test_write_file(platform.session_file(project, "ses_old"), fmt.tprintf("%s\n", line))
 
 	settings := settings_defaults()
@@ -286,7 +287,7 @@ test_fork_copies_frozen_tools :: proc(t: ^testing.T) {
 	context.random_generator = crypto.random_generator()
 	project, _, dir := test_session_project(t, "session-fork-tools")
 	defer test_cleanup(dir)
-	line := `{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_src","content":"frozen prompt","cwd":"/x","model":"m","provider":"p","agent_name":"general","agent_depth":0,"parent_session_id":null,"tools":["read_file"]}`
+	line := `{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_src","content":"frozen prompt","cwd":"/x","model":"m","provider":"p","agent_name":"general","tools":["read_file"]}`
 	test_write_file(platform.session_file(project, "ses_src"), fmt.tprintf("%s\n", line))
 
 	settings := settings_defaults()

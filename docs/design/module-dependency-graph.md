@@ -37,7 +37,7 @@ flowchart TD
 
     subgraph L2["L2 · CLI 组装根"]
         CLI["ap-cli · apcli<br/>argv / 配置 / 工具组装 / 输出 / 信号"]
-        TOOLS["ap-cli/tools · aptools<br/>read / write / edit / bash / task"]
+        TOOLS["ap-cli/tools · aptools<br/>read_file / bash"]
         SKILLS["ap-cli/skills · apskills<br/>技能发现与清单注入"]
     end
 
@@ -158,7 +158,7 @@ flowchart TD
 
 ## 二、运行期进程关系图
 
-编译期依赖图上，前端与 agent 之间没有边；运行期它们通过子进程协议通信。`ap-tui` 与 `ap-web` 每轮拉起一个 `ap` 进程，`task` 工具也拉起一个 `ap` 子进程（子代理）。
+编译期依赖图上，前端与 agent 之间没有边；运行期它们通过子进程协议通信。`ap-tui` 与 `ap-web` 每轮拉起一个 `ap` 进程。
 
 ```mermaid
 flowchart LR
@@ -168,7 +168,6 @@ flowchart LR
     WEB["ap-web 进程<br/>apweb"]
     BROWSER["浏览器<br/>ES module 前端"]
     MAGI["magi-cli 进程<br/>magi → apcore"]
-    SUB["ap 子代理进程<br/>独立 session"]
     SHELL["bash 子进程<br/>（bash 工具）"]
     LLM["LLM Provider<br/>OpenAI chat completions"]
 
@@ -180,8 +179,6 @@ flowchart LR
 
     CLI -->|"platform.http_stream（curl）"| LLM
     CLI -->|"bash 工具"| SHELL
-    CLI -->|"task 工具：self_exe --output-format stream-json"| SUB
-    SUB -->|"stdout: stream-json"| CLI
     CLI -->|"stdout: stream-json 事件"| TUI
     CLI -->|"stdout: stream-json 事件"| WEB
 
@@ -191,8 +188,7 @@ flowchart LR
 要点：
 
 - 前端只理解 `ap-core/protocol` 的宽松事件结构和 `ap-core/client` 的进程辅助；`stream-json` 的原始 JSON 行由 SSE 原样转发，避免重新序列化丢字段。
-- `task` 工具用当前可执行文件（`self_exe`）启动子代理，参数里带 `--output-format stream-json`，子代理拥有独立 session 和 transcript。
-- `bash` 和 `task` 启动的进程树都要在取消时终止；`ap-core/client` 在前端侧取消时终止 `ap` 子进程树，等待 3 秒后再强杀。
+- `bash` 启动的进程树在取消时终止；`ap-core/client` 在前端侧取消时终止 `ap` 子进程树，等待 3 秒后再强杀。
 - `magi` 为三个角色各开一个隔离 session，全部在进程内完成，不 spawn `ap`、不注册工具。
 
 ## 三、浏览器前端 ES module 依赖图

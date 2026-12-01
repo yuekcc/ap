@@ -117,7 +117,7 @@ test_console_ignores_retry_progress_lines :: proc(t: ^testing.T) {
 	c: Console
 	console_init(&c, file, platform.Project{}, false)
 	console_progress_line(&c, "[retry] network error (attempt 1, 1000ms)")
-	console_progress_line(&c, "[subagent] 正在读取文件")
+	console_progress_line(&c, "[progress] 正在读取文件")
 	console_finish(&c)
 	os.close(file)
 
@@ -152,7 +152,7 @@ test_text_format_routes_transcript_to_console :: proc(t: ^testing.T) {
 	out := Output_State{format = .Text}
 	console_init(&out.console, file, platform.Project{}, false)
 	output_progress(&out, .Block, "### read_file")
-	output_progress(&out, .Line, "[subagent] hi")
+	output_progress(&out, .Line, "[progress] hi")
 	output_transcript(&out, protocol.Transcript_Event{line = `{"type":"tool_execution_start","tool_call_id":"c1","name":"bash","args":{"command":"ls"}}`})
 	console_finish(&out.console)
 

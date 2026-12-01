@@ -102,8 +102,6 @@ Loop :: struct {
 	model:             string,
 	agent_name:        string,
 	session_id:        string,
-	parent_session_id: Maybe(string),
-	agent_depth:       int,
 	max_steps:         int,
 	max_tokens:        int,
 	cancel:            ^platform.Cancel_Token,
@@ -130,7 +128,7 @@ Loop :: struct {
 	calibration_percent: int,
 	last_request_estimate: int,
 	last_observed_input: int,
-	// 自动交接开关：--no-handoff 或 agent_depth > 0 时为 false。
+	// 自动交接开关：--no-handoff 时为 false。
 	handoff_enabled: bool,
 	// 本 turn 最后一次 step 的预算快照；预算关闭时保持 nil。
 	turn_context: Maybe(Turn_Context),
@@ -210,17 +208,11 @@ loop_init :: proc(
 	registry: tool.Registry,
 	active_tools: []string,
 	model, agent_name, session_id: string,
-	agent_depth, max_steps, max_tokens: int,
+	max_steps, max_tokens: int,
 	cancel: ^platform.Cancel_Token,
 	events: []Event,
 	emitter: Emitter,
 ) -> Loop {
-	// 父 session 是冻结在 session_start 里的信息，loop 直接从事件恢复，
-	// 避免把已经在 transcript 中的字段再从 Session 传一遍。
-	parent_session_id: Maybe(string)
-	if start, found := last_session_start(events); found {
-		parent_session_id = start.parent_session_id
-	}
 	loop := Loop {
 		project = project,
 		settings = settings,
@@ -233,8 +225,6 @@ loop_init :: proc(
 		model = model,
 		agent_name = agent_name,
 		session_id = session_id,
-		parent_session_id = parent_session_id,
-		agent_depth = agent_depth,
 		max_steps = max_steps,
 		max_tokens = max_tokens,
 		cancel = cancel,
@@ -242,8 +232,7 @@ loop_init :: proc(
 		historical_usage = historical_usage_from_events(events),
 		turn = next_turn_from_events(events),
 		calibration_percent = 100,
-		// 子代理的职责是回一个结论，不是开新 session。
-		handoff_enabled = agent_depth == 0,
+		handoff_enabled = true,
 	}
 	loop.events = make([dynamic]Event, len(events), len(events) + 16)
 	copy(loop.events[:], events)
@@ -653,10 +642,8 @@ loop_execute_tools :: proc(l: ^Loop) -> (cancelled: bool, err: Error, error_kind
 			project = l.project,
 			cancel = l.cancel,
 			session_id = l.session_id,
-			parent_session_id = l.parent_session_id,
 			tool_call_id = call.id,
 			agent_name = l.agent_name,
-			agent_depth = l.agent_depth,
 			transcript_path = l.store.path,
 			on_update = loop_tool_update,
 			update_user = l,

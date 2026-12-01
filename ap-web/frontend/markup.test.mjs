@@ -438,7 +438,7 @@ test("隐藏节点用 hidden 属性，x-cloak 规则已删除", async () => {
 	assert.ok(css.includes("[hidden] {"), "[hidden] 必须能压过组件的 display");
 	assert.ok(!css.includes("[x-cloak]"), "x-cloak 规则随 Alpine 一起删除");
 	// 初始应该收起的节点直接在 HTML 上写 hidden，避免首帧闪现。
-	for (const ref of ["sort-menu", "scrim", "thread-file", "thinking", "scroll-bottom"]) {
+	for (const ref of ["sort-menu", "scrim", "thinking", "scroll-bottom"]) {
 		assert.match(
 			html,
 			new RegExp(`data-ref="${ref}"[^>]*\\bhidden\\b`),
@@ -493,7 +493,7 @@ test("载入会话时消息区只显示进度提示", async () => {
 	);
 });
 
-test("对话项是标题 + 时间 + 状态点，工具卡片和当前文件各有状态指示", async () => {
+test("对话项是标题 + 时间 + 状态点，工具卡片有状态指示", async () => {
 	const { html, css, ui } = await loadSources();
 	const sessions = ui[UI_FILES.indexOf("sessions.js")];
 	const sessionItem = templateBody(html, "tpl-session-item");
@@ -517,11 +517,6 @@ test("对话项是标题 + 时间 + 状态点，工具卡片和当前文件各�
 			`工具状态 ${state} 有自己的点色`,
 		);
 	}
-
-	// 「当前修改的文件」默认不显示，只有工具改写文件后才由 store 派生出路径。
-	assert.ok(html.includes('data-ref="thread-file" hidden'), "当前文件指示默认隐藏");
-	assert.ok(ui[UI_FILES.indexOf("thread.js")].includes("controller.copyCurrentPath()"), "点一下复制完整路径");
-	assert.ok(css.includes(".thread-file__btn"), "指示本身是一个小胶囊");
 });
 
 test("工具卡片默认折叠，头部只留关键行与耗时；思考中在主区域居中显示动画", async () => {

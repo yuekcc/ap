@@ -200,14 +200,6 @@ export function projectName(cwd) {
 	return parts[parts.length - 1] || value;
 }
 
-// 路径的最后一段，用于「当前修改的文件」只显示文件名。
-export function fileName(path) {
-	const value = String(path ?? "").replace(/[\\/]+$/, "");
-	if (!value) return "";
-	const parts = value.split(/[\\/]/);
-	return parts[parts.length - 1] || value;
-}
-
 // 对话列表第二行左侧的本地时间：MM-DD HH:mm，取不到时间就不占位。
 // ts 来自 session 文件 mtime（毫秒），按浏览器本地时区显示。
 export function sessionTime(ts) {
@@ -433,20 +425,7 @@ function addMessage(state, messageId, text, ended) {
 	return next;
 }
 
-// 工具条目顺带记一份「本会话改过的文件」：只有写文件的工具有 file_path。
-// live 事件和 /api/history 回放事件都保留了 args，所以不必麻烦服务端。
-const FILE_TOOLS = new Set(["write_file", "edit_file"]);
-
-export function toolFilePath(event) {
-	const name = typeof event?.name === "string" ? event.name : "";
-	if (!FILE_TOOLS.has(name)) return "";
-	const args = event?.args;
-	if (!args || typeof args !== "object") return "";
-	const path = args.file_path;
-	return typeof path === "string" ? path.trim() : "";
-}
-
-function addTool(state, toolId, name, args, path = "") {
+function addTool(state, toolId, name, args) {
 	const id = toolId || `tool-${state.localIds + 1}`;
 	const item = {
 		kind: "tool",
@@ -454,7 +433,6 @@ function addTool(state, toolId, name, args, path = "") {
 		toolId: id,
 		name: name || "tool",
 		args: args || "",
-		path: path || "",
 		streamed: "",
 		result: "",
 		status: "running",
@@ -549,8 +527,8 @@ function applyToolStart(state, event) {
 	const toolId = event.tool_call_id || "";
 	const index = state.tools[toolId];
 	if (typeof index === "number") return state; // 同一 tool_call_id 重放，跳过。
-	const path = toolFilePath(event);
-	return { ...addTool(state, toolId, event.name, toolArgsText(event), path), thinking: false };
+	const args = toolArgsText(event);
+	return { ...addTool(state, toolId, event.name, args), thinking: false };
 }
 
 function applyToolUpdate(state, event) {
@@ -573,7 +551,7 @@ function applyToolEnd(state, event, mode) {
 	const toolId = event.tool_call_id || "";
 	let next = state;
 	if (typeof state.tools[toolId] !== "number") {
-		next = addTool(state, toolId, event.name || "tool", "", toolFilePath(event));
+		next = addTool(state, toolId, event.name || "tool", "");
 	}
 
 	const index = next.tools[toolId];

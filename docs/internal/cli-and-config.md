@@ -8,7 +8,7 @@
 
 `ap` 没有交互式 REPL、TUI 或内置取消键。`ap-tui` 与 `ap-web` 是独立前端，每轮拉起一个 `ap` 子进程，通过 `--output-format stream-json` 交互，见 [tui.md](tui.md)、[web.md](web.md) 与 [integration.md](integration.md)。
 
-一次运行只处理一条提示词，因此一次运行最多产生一个 user turn。脚本、前端和子代理复用同一个入口，差异只在参数和输出格式。ap 不提供 `--headless`，所有运行都是非交互的。
+一次运行只处理一条提示词，因此一次运行最多产生一个 user turn。脚本和前端复用同一个入口，差异只在参数和输出格式。ap 不提供 `--headless`，所有运行都是非交互的。
 
 ## 参数
 
@@ -19,7 +19,7 @@
 | `-h`, `--help` | — | 打印用法，退出 0 |
 | `--version` | — | 打印版本，退出 0 |
 | `-s`, `--session <id>` | session_id | 恢复当前项目内的指定 session |
-| `-c`, `--continue` | — | 恢复当前项目内最近的根 session |
+| `-c`, `--continue` | — | 恢复当前项目内最近的 session |
 | `--fork-session` | — | 与 `-s` 或 `-c` 连用，把历史复制到新 session |
 | `--agent <name>` | agent 名 | 使用 `$AP_CONFIG/agents/<name>.md`，缺省为内置 `general` |
 | `-p`, `--print <prompt>` | 提示词 | 直接提供提示词 |
@@ -33,9 +33,6 @@
 | `--handoff [提示词]` | 可选文本 | 立即生成交接文档并创建新 session；需与 `-s`、`-c` 或 `--fork-session` 连用 |
 | `--no-handoff` | — | 关闭自动交接，`context_too_long` 恢复为退出 3 |
 | `--output-format <fmt>` | `text`、`json`、`stream-json` | 输出格式，默认 `text` |
-| `--parent-session-id <id>` | session_id | 标记当前进程是某个 session 的子代理 |
-| `--parent-tool-call-id <id>` | tool_call_id | 父进程中对应的 `task` 调用 |
-| `--agent-depth <n>` | 非负整数 | 当前 agent 深度，默认 0 |
 | `--no-agents-md` | — | 不注入全局和项目 `AGENTS.md` |
 | `--no-skills` | — | 不扫描、不注入技能清单 |
 | `--print-system-prompt` | — | 打印本次 system prompt 后退出 |
@@ -48,9 +45,8 @@
 - `-s` 与 `-c` 互斥。`--fork-session` 必须与其中之一连用。
 - `--handoff` 必须与 `-s`、`-c` 或 `--fork-session` 之一连用，与 `--print-system-prompt` 互斥，与 `--no-handoff` 互斥。源 session 没有任何 `user_message` 时退出 2。
 - `--context-window` 必须是非负整数。`0` 表示显式关闭预算，与不传不等价：不传时取配置值，默认为 `1048576`。
-- `--parent-tool-call-id` 必须与 `--parent-session-id` 同时使用。新 session 的父 transcript 必须存在。
-- `--session` 与 `--parent-session-id` 的取值不能是 `.`、`..`，也不能包含 `/`、`\` 或 NUL。
-- `--max-steps` 与 `--max-tokens` 必须是正整数。`--agent-depth` 必须是非负整数。
+- `--session` 的取值不能是 `.`、`..`，也不能包含 `/`、`\` 或 NUL。
+- `--max-steps` 与 `--max-tokens` 必须是正整数。
 - 新 session 的 `model` 与 `max_steps` 优先级是命令行 > agent 定义 > `settings.json`。`max_tokens` 只有命令行与 `settings.json` 两级，agent 定义没有该字段。不传 `--max-tokens` 时取 `settings.json`，两者都没有时为默认值 `65536`。
 - 不提供 `--add-dir`。相对路径只相对启动目录，绝对路径不受限制。
 - 同一个参数重复出现（例如 `-s a -s b`）按用法错误退出 2，不再静默采用后者。
@@ -192,12 +188,12 @@ continue with -s <session_id>
 诊断日志追加到 `$AP_CONFIG/logs/app-YYYY-MM-DD.log`，按本地日期一天一个文件。
 
 - 默认级别是 warning。`log_error` 始终输出，`log_warn` 在 warning 及以上输出。`--verbose` 加上 info，`--debug` 再加上 debug。
-- info 记录一次运行的主干：启动环境（cwd、配置目录）、session 打开（来源、model、agent、深度）、每个 turn 的配置、每次 provider 请求的消息数与工具数与估算 token 与预算、每个 step 的 `stop_reason`、自动交接的原因。
-- debug 记录排查细节：provider 的请求地址与请求字节数、完整请求 header 与请求体（`Authorization` 值替换为 `Bearer ***`）、响应 header 与响应正文（SSE 原始字节或错误正文，单次上限 1MiB）、传输结果（状态码、失败类型、缓冲字节数）、重试次数与等待时间、`context_too_long` 后收紧预算、每次工具调用的耗时与退出码与参数和结果字节数、子代理 stdout 上被丢弃的非 JSON 行、transcript 里被跳过的未知事件。
+- info 记录一次运行的主干：启动环境（cwd、配置目录）、session 打开（来源、model、agent）、每个 turn 的配置、每次 provider 请求的消息数与工具数与估算 token 与预算、每个 step 的 `stop_reason`、自动交接的原因。
+- debug 记录排查细节：provider 的请求地址与请求字节数、完整请求 header 与请求体（`Authorization` 值替换为 `Bearer ***`）、响应 header 与响应正文（SSE 原始字节或错误正文，单次上限 1MiB）、传输结果（状态码、失败类型、缓冲字节数）、重试次数与等待时间、`context_too_long` 后收紧预算、每次工具调用的耗时与退出码与参数和结果字节数、transcript 里被跳过的未知事件。
 - 一条日志一行：`YYYY-MM-DD HH:MM:SS [level] message`。消息自带换行时，续行保留同一前缀并缩进两格。
 - 进程内第一条日志才创建 `logs/` 和文件。整次运行没有日志就不留空文件。
 - 目录不可写、磁盘满等写入失败一律吞掉，不影响退出码和 stderr。
-- 子代理是独立进程，和父进程写同一个文件，靠追加模式拼接。跨天时各自切到新文件。
+- 前端会启动多个 ap 进程并写同一个文件，靠追加模式拼接。跨天时各自切到新文件。
 - 日志不记录 `api_key`。
 
 ## 退出码
@@ -229,10 +225,8 @@ continue with -s <session_id>
   "api_key": "<api_key>",                   // 与环境变量二选一
 
   "max_steps": 100,                         // 单个 turn 的最大 step 数
-  "max_agent_depth": 1,                     // 子代理最大嵌套深度
   "max_tokens": 65536,                     // 单次响应上限
   "tool_timeout_ms": 120000,                // bash 默认超时
-  "task_timeout_ms": 1800000,               // task 子代理墙钟上限
   "llm_timeout_ms": 600000,                 // 单次 LLM 请求总超时
   "blob_threshold_bytes": 102400,           // 超过则写 blob
   "max_capture_bytes": 67108864,            // 单次工具输出硬上限
@@ -251,7 +245,7 @@ continue with -s <session_id>
 2. `api_key` 可以由 `AP_API_KEY` 覆盖。两处都没有时退出 2，`--print-system-prompt` 除外。
 3. `base_url` 缺省为官方地址，末尾斜杠会被去掉，空值报错。
 4. 未知字段忽略并警告。类型错误、非法取值都按配置错误退出 2。显式 `null` 按缺失处理。
-5. 整数字段接受整数值的浮点数。`max_steps`、`max_tokens`、三个超时和三个尺寸上限（`blob_threshold_bytes`、`max_capture_bytes`、`image_max_bytes`）必须为正。`max_agent_depth` 必须非负。
+5. 整数字段接受整数值的浮点数。`max_steps`、`max_tokens`、两个超时和三个尺寸上限（`blob_threshold_bytes`、`max_capture_bytes`、`image_max_bytes`）必须为正。
 6. `context_window_tokens` 必须非负；`0` 表示不设预算，此时另外两个字段不参与计算。非零时必须大于 `max_tokens` 与 `handoff_max_tokens`，并且 `max_tokens + reserve` 必须小于窗口（`reserve = context_window_tokens * context_reserve_percent / 100`），否则预算公式的前两项必为负。`context_reserve_percent` 取 `0`–`100`，`handoff_max_tokens` 必须为正。这些冲突在启动时按配置错误退出 2。
 7. `ap-cli/settings.odin` 一次读取后拆成 SDK `Settings` 与 `aptools.Tool_Config`。
 
@@ -264,7 +258,7 @@ continue with -s <session_id>
 | `model`、`base_url`、`api_key` | SDK provider |
 | `max_steps`、`max_tokens`、`blob_threshold_bytes`、`stream_include_usage`、`context_window_tokens`、`context_reserve_percent`、`handoff_max_tokens` | SDK loop |
 | `llm_timeout_ms` | SDK provider |
-| `tool_timeout_ms`、`task_timeout_ms`、`max_capture_bytes`、`image_input`、`image_max_bytes`、`max_agent_depth` | 应用层 `Tool_Config` |
+| `tool_timeout_ms`、`max_capture_bytes`、`image_input`、`image_max_bytes` | 应用层 `Tool_Config` |
 
 配置文件路径不属于 SDK `Settings`，由 `ap-cli` 自己持有。
 
@@ -279,9 +273,9 @@ continue with -s <session_id>
 | `AP_BASH` | 指定 bash 可执行文件的绝对路径。设置后不再搜索 PATH 和常见安装位置 |
 | `NO_COLOR` | 非空时关闭 `text` 模式 stderr 的 ANSI 颜色 |
 
-`bash` 工具还会向子进程注入只读快照：`AP_SESSION_ID`、`AP_PARENT_SESSION_ID`（根 session 为空字符串）和 `AP_TRANSCRIPT_PATH`。它们只供脚本读取当前会话信息，不参与进程间通信。
+`bash` 工具还会向子进程注入只读快照：`AP_SESSION_ID` 和 `AP_TRANSCRIPT_PATH`。它们只供脚本读取当前会话信息，不参与进程间通信。
 
-父子关联只走命令行参数，不使用 `AP_PARENT_*` 环境变量。`bash` 工具执行命令时会剔除 `AP_API_KEY`，避免把密钥暴露给模型可控的命令；继承来的三个会话变量也会先剔除再写入当前值。
+`bash` 工具执行命令时会剔除 `AP_API_KEY`，避免把密钥暴露给模型可控的命令；继承来的同名会话变量也会先剔除再写入当前值。
 
 bash 查找顺序是 `AP_BASH`、PATH、常见安装位置。Windows 跳过路径中含 `system32` 或 `windowsapps` 的 `bash.exe`，避免选中 WSL 的 bash。
 
@@ -331,7 +325,7 @@ transcript 只追加完整事件。恢复时若发现崩溃留下的不完整尾
 
 ### `-c`
 
-在当前项目内选择最近修改的根 session。判断依据是文件修改时间，以及最后一个 `session_start` 的 `parent_session_id` 为空。子代理 session 不参与 `-c`。
+在当前项目内选择最近修改的 session。判断依据是文件修改时间。
 
 ### `--fork-session`
 
@@ -339,20 +333,19 @@ transcript 只追加完整事件。恢复时若发现崩溃留下的不完整尾
 
 1. 生成新的 `session_id`，格式是 `ses_<本地时间 YYYYMMDD_HHmmss>_<UUID 前 12 位十六进制>`。
 2. 复制源 transcript 的全部完整事件到当前项目目录下的新文件。末尾半行不进入 fork。
-3. 新 session 是独立根 session，`resumed_from` 指向源 id，`agent_depth` 为 0，prompt、model、provider、agent、cwd 和工具集沿用源 session。
+3. 新 session 是独立 session，`resumed_from` 指向源 id，prompt、model、provider、agent、cwd 和工具集沿用源 session。
 4. blob 不复制，按 sha256 共享。删除 blob 会同时破坏源 session 和 fork。
 
 新 `session_start` 的字段与 `seq` 规则见 [react-loop-and-session.md](react-loop-and-session.md)。
 
 ### 恢复时的参数
 
-恢复以 transcript 为准。`session_start` 中冻结的 system prompt、model、provider、agent_name、agent_depth、cwd 与工具集不再重算。`$AP_CONFIG/SYSTEM.md` 只在新 session 生效，恢复时不重新读取，也不重新加载 agent 定义。
+恢复以 transcript 为准。`session_start` 中冻结的 system prompt、model、provider、agent_name、cwd 与工具集不再重算。`$AP_CONFIG/SYSTEM.md` 只在新 session 生效，恢复时不重新读取，也不重新加载 agent 定义。
 
 以下输入与冻结值冲突时，在 stderr 打 warning 并忽略，退出码不受影响：
 
 - `--model` 与记录不同时，warning 为 `--model ignored on restore: session is frozen to "<model>"`。
 - `--agent` 与记录不同时，warning 为 `--agent ignored on restore: session is frozen to "<agent>"`。
-- `--parent-session-id`、`--parent-tool-call-id` 或大于 0 的 `--agent-depth`，warning 为 `parent/agent-depth arguments ignored on restore`。
 
 `--no-agents-md` 与 `--no-skills` 在恢复时既不影响冻结 prompt，也不产生 warning。
 
@@ -379,6 +372,6 @@ hint: run ap from the directory where the session was created
 
 - [react-loop-and-session.md](react-loop-and-session.md)：turn/step、事件 schema、恢复与 fork 的写入细节。
 - [context-management.md](context-management.md)：system prompt 的组装与消息投影。
-- [tools.md](tools.md)：五个工具的参数、blob 与进程树。
+- [tools.md](tools.md)：两个工具的参数、blob 与进程树。
 - [skills.md](skills.md)：技能发现、`SKILL.md` 格式与 `--list-skills` 输出。
 - [integration.md](integration.md)：新前端如何拼命令行并消费三个输出流。

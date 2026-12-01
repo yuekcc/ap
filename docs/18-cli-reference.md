@@ -34,9 +34,6 @@ ap [options]
 | `--list-skills` | — | 列出当前目录可见的技能后退出 |
 | `--verbose` | — | 输出 info 及更高级别日志 |
 | `--debug` | — | 输出 debug 及更高级别日志 |
-| `--parent-session-id <id>` | session id | 标记当前进程是子代理，内部使用 |
-| `--parent-tool-call-id <id>` | tool call id | 父进程中的 `task` 调用，内部使用 |
-| `--agent-depth <n>` | 非负整数 | 当前代理深度，内部使用 |
 
 约束：
 
@@ -46,7 +43,6 @@ ap [options]
 - `--fork-session` 必须与 `-s` 或 `-c` 连用。
 - `--handoff` 必须与 `-s`、`-c` 或 `--fork-session` 之一连用，与 `--print-system-prompt` 和 `--no-handoff` 互斥。源会话必须至少有一条用户消息。
 - `--session-title` 必须与 `-s` 或 `-c` 连用，与 `--fork-session`、`--handoff`、`--print-system-prompt` 及三种提示词来源互斥。
-- `--parent-tool-call-id` 必须与 `--parent-session-id` 同时使用。
 - `--max-steps` 和 `--max-tokens` 必须是正整数。`--context-window` 必须是非负整数。
 - 参数非法、缺值或冲突时退出 2。
 
@@ -141,4 +137,4 @@ Windows 专用的托盘入口，不接收参数。启动时拉起同目录的 `a
 | `AP_BASH` | 指定 bash 可执行文件的绝对路径 |
 | `NO_COLOR` | 非空时关闭 `text` 模式 stderr 的 ANSI 颜色 |
 
-`bash` 工具还会向子进程注入只读变量：`AP_SESSION_ID`、`AP_PARENT_SESSION_ID`、`AP_TRANSCRIPT_PATH`。它们只描述当前会话，不参与进程间通信。
+`bash` 工具还会向子进程注入只读变量：`AP_SESSION_ID` 和 `AP_TRANSCRIPT_PATH`。它们只描述当前会话，不参与进程间通信。

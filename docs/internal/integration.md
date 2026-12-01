@@ -58,7 +58,7 @@ ap --print0 --output-format stream-json \
 4. 总是传 `--config-dir <dir>`，让前端读写 transcript 的目录与 `ap` 一致。优先级是 `--config-dir`、`AP_CONFIG`、`~/.ap`。
 5. 需要时透传 `--model`、`--agent`、`--max-steps`、`--max-tokens`。`--verbose` 只增加 stderr 日志。新 session 还可以透传 `--no-agents-md` 或 `--no-skills`。恢复时这些上下文开关不改变冻结值。
 6. 需要 fork 时加 `--fork-session`。它必须和 `-s` 或 `-c` 连用。
-7. `-s` 和 `-c` 互斥。`-c` 让 `ap` 自己选当前项目最近的根 session。
+7. `-s` 和 `-c` 互斥。`-c` 让 `ap` 自己选当前项目最近的 session。
 8. 参数用数组传给 `process_start` 或 `execve`。不要拼 shell 字符串。
 9. 前端概念（session key、UI 状态、标签页编号）不要传给 `ap`。
 
@@ -128,7 +128,7 @@ Windows 还要清理管道继承标志。启动子进程前，对前端自己保
 3. JSON 解析要忽略未知字段，遇到未知 `type` 跳过。
 4. 保留原始行用于转发。用结构体重新序列化会丢掉 `ap` 新增的字段。
 5. 区分两类事件。transcript 事件带 `v`、`seq`、`ts`、`type`。stream 事件只有 `type`、`ts` 和业务字段，没有 `seq`。
-6. `v` 当前固定为 1。`seq` 在单个 session 内从 0 单调递增，用来排序和去重。stream 事件的顺序只由 stdout 行序保证。
+6. `v` 当前固定为 2。`seq` 在单个 session 内从 0 单调递增，用来排序和去重。stream 事件的顺序只由 stdout 行序保证。
 7. 进程退出时，把最后没有换行结尾的残余也交给解析器。
 8. 单行上限 8 MiB（`protocol.MAX_EVENT_LINE_BYTES`）。超限时行读取器置 `failed`、丢弃缓冲，集成方应终止子进程并按协议错误处理；不要继续追加或静默截断。
 
@@ -187,11 +187,10 @@ Windows 还要清理管道继承标志。启动子进程前，对前端自己保
 
 ### 7.3 继续最近的 session
 
-1. 传 `-c`，让 `ap` 在当前 project 内选择最近修改的根 session。
-2. 前端也可以自己定位最近根 session，再改用显式 `-s`。参考实现用 `find_latest_root_session`。
-3. 子代理 session 的 `parent_session_id` 非空，不参与 `-c`。
+1. 传 `-c`，让 `ap` 在当前 project 内选择最近修改的 session。
+2. 前端也可以自己定位最近 session，再改用显式 `-s`。参考实现用 `find_latest_root_session`。
 
-**结果**：拿到最新根 session 的真实 id。
+**结果**：拿到最新 session 的真实 id。
 
 ### 7.4 fork
 

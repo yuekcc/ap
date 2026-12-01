@@ -39,20 +39,10 @@ bash_update :: proc(user: rawptr, chunk: string) {
 
 bash_context_env :: proc(ctx: ^tool.Tool_Context) -> [dynamic]string {
 	// 先剔除继承来的同名变量，避免脚本读到外层 ap 会话的陈旧值。
-	env := filter_env_without(
-		"AP_API_KEY",
-		"AP_SESSION_ID",
-		"AP_PARENT_SESSION_ID",
-		"AP_TRANSCRIPT_PATH",
-	)
-	parent_session_id := ""
-	if value, ok := ctx.parent_session_id.?; ok {
-		parent_session_id = value
-	}
+	env := filter_env_without("AP_API_KEY", "AP_SESSION_ID", "AP_TRANSCRIPT_PATH")
 	append(
 		&env,
 		fmt.aprintf("AP_SESSION_ID=%s", ctx.session_id),
-		fmt.aprintf("AP_PARENT_SESSION_ID=%s", parent_session_id),
 		fmt.aprintf("AP_TRANSCRIPT_PATH=%s", ctx.transcript_path),
 	)
 	return env

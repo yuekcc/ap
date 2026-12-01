@@ -104,8 +104,6 @@ ap 不会静默降级。这个会话无法完整恢复。能做的只有：
 
 - 路径不存在：确认相对路径是相对启动目录。
 - 文件不是 UTF-8：用 `bash` 处理二进制或换编码。
-- `edit_file` 未匹配：先 `read_file` 确认原文。行尾空白、弯引号和全角字符会自动容错，仍不匹配时缩短 `oldText`。
-- 多处匹配：把 `oldText` 扩到上下文唯一，或拆成多条 `edits`。
 - `bash` 超时：命令被终止，进程树也被清理。调大 `timeout_ms`，或拆小命令。
 - 输出超限：缩小命令输出，或用 `grep`、`head` 过滤。
 
@@ -124,7 +122,7 @@ $AP_CONFIG/logs/app-YYYY-MM-DD.log
 ./build/ap --debug --print "..."
 ```
 
-`--verbose` 记录 info：启动环境、session 怎么打开、每个 turn 的请求规模、每次请求的 `stop_reason`、交接原因。`--debug` 再加上 debug：完整的接口请求与响应（地址、header、body；`Authorization` 值替换为 `Bearer ***`；单次正文上限 1MiB）、传输结果与重试等待、工具耗时与退出码、子代理丢弃的非 JSON 行。两种级别都同时写 stderr 和当天的日志文件。
+`--verbose` 记录 info：启动环境、session 怎么打开、每个 turn 的请求规模、每次请求的 `stop_reason`、交接原因。`--debug` 再加上 debug：完整的接口请求与响应（地址、header、body；`Authorization` 值替换为 `Bearer ***`；单次正文上限 1MiB）、传输结果与重试等待、工具耗时与退出码。两种级别都同时写 stderr 和当天的日志文件。
 
 ## 报告问题时带上这些
 
