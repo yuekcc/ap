@@ -79,7 +79,7 @@ ap-tui [options]
 3. `user_message` 用 `› ` 前缀显示。
 4. `message_end` 的 `text` 块显示为 assistant 文本。
 5. `tool_execution_start` 画一行工具调用，`tool_execution_end` 另起一行缩进两格补上状态；工具结果本身不重放。
-6. `error`、`cancel` 和异常的 `turn_end` 按实时规则显示。
+6. `error`、`cancel`、`context_warning` 和异常的 `turn_end` 按实时规则显示。
 7. `message_update` 在历史模式忽略，因为最终文本已经在 `message_end` 里；`tool_execution_update` 在两种模式下都不渲染。
 
 大字段从同目录 `blobs/` 解析：

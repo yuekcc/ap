@@ -43,7 +43,7 @@ $AP_CONFIG/
 | blob | 内容寻址的大块数据文件，按 sha256 引用 |
 | 技能 | 放在 `SKILL.md` 里的 Markdown 指令包 |
 | 代理 | 预设的提示词和工具白名单，定义文件在 `agents/` |
-| handoff | 把当前上下文交给新会话时生成的交接文档 |
+| handoff | 用户显式执行 `--handoff` 时生成、交给新会话的交接文档 |
 | provider | 模型接口适配层，当前只支持 OpenAI chat completions |
 | stream event | 只写 stdout、不落盘的临时事件 |
 | transcript event | 追加到 transcript 的持久事件 |
@@ -62,7 +62,7 @@ $AP_CONFIG/
 以下功能在规划中或明确不做：
 
 - 审批、权限规则、沙箱。
-- 对话压缩和消息级淘汰。只做工具结果省略和 handoff。
+- 对话压缩和消息级淘汰。只做工具结果省略；交接由用户显式触发。
 - 向量检索和外部记忆库。
 - 自动删减 system prompt 或工具 schema。
 - hooks、plan mode、MCP、插件系统。

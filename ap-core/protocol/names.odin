@@ -22,6 +22,7 @@ EVENT_ERROR :: "error"
 EVENT_CANCEL :: "cancel"
 EVENT_HANDOFF :: "handoff"
 EVENT_SESSION_TITLE :: "session_title"
+EVENT_CONTEXT_WARNING :: "context_warning"
 
 // ---- turn_end / message_end 的 stop_reason ----
 
@@ -35,8 +36,6 @@ STOP_REASON_HANDOFF :: "handoff"
 
 // ---- handoff.reason ----
 
-HANDOFF_REASON_BUDGET_EXHAUSTED :: "budget_exhausted"
-HANDOFF_REASON_CONTEXT_TOO_LONG :: "context_too_long"
 HANDOFF_REASON_MANUAL :: "manual"
 
 // ---- session_end.reason ----
@@ -86,7 +85,8 @@ event_type_known :: proc(typ: string) -> bool {
 	     EVENT_ERROR,
 	     EVENT_CANCEL,
 	     EVENT_HANDOFF,
-	     EVENT_SESSION_TITLE:
+	     EVENT_SESSION_TITLE,
+	     EVENT_CONTEXT_WARNING:
 		return true
 	}
 	return false
@@ -124,6 +124,8 @@ event_type_canonical :: proc(typ: string) -> string {
 		return EVENT_HANDOFF
 	case EVENT_SESSION_TITLE:
 		return EVENT_SESSION_TITLE
+	case EVENT_CONTEXT_WARNING:
+		return EVENT_CONTEXT_WARNING
 	}
 	return typ
 }

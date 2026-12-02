@@ -604,6 +604,24 @@ test("session_title 事件设置标题，空标题不覆盖已有值", () => {
 	assert.equal(replayed.title, "新标题");
 });
 
+test("context_warning 给出交接提示", () => {
+	let state = createState();
+	state = applyEvent(
+		state,
+		ev("context_warning", {
+			turn: 1,
+			step: 2,
+			estimated_tokens: 190000,
+			limit_tokens: 208000,
+			percent: 91,
+		}),
+	);
+	assert.equal(state.items.length, 1);
+	assert.equal(state.items[0].kind, "notice");
+	assert.ok(state.items[0].text.includes("91%"));
+	assert.ok(state.items[0].text.includes("交接"));
+});
+
 test("handoff 结束不当作失败", () => {
 	let state = createState();
 	state = applyEvent(state, ev("turn_end", { seq: 1, stop_reason: "handoff" }));

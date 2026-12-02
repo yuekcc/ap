@@ -144,7 +144,7 @@ test_settings_context_window_validation :: proc(t: ^testing.T) {
 	testing.expect_value(t, err3.kind, apcore.Error_Kind.Usage)
 }
 
-// 默认值就是规格：ap 面向 1M 上下文、64K 输出的模型，预算与自动交接默认启用。
+// 默认值就是规格：ap 面向 1M 上下文、64K 输出的模型，预算默认启用。
 // 这几个数字被改小会让预算公式与交接阈值失去意义，所以单独钉住。
 @(test)
 test_settings_context_budget_defaults :: proc(t: ^testing.T) {
@@ -156,7 +156,7 @@ test_settings_context_budget_defaults :: proc(t: ^testing.T) {
 	testing.expect_value(t, settings.handoff_max_tokens, 16384)
 	testing.expect_value(t, apcore.DEFAULT_CONTEXT_RESERVE_PERCENT, 5)
 	testing.expect_value(t, apcore.DEFAULT_HANDOFF_MAX_TOKENS, 16384)
-	testing.expect_value(t, apcore.HANDOFF_TRIGGER_PERCENT, 90)
+	testing.expect_value(t, apcore.CONTEXT_WARNING_PERCENT, 90)
 	testing.expect_value(t, apcore.CONTEXT_ELIDE_TARGET_PERCENT, 80)
 }
 

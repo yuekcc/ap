@@ -50,9 +50,14 @@ test_handoff_event_is_known_and_canonical :: proc(t: ^testing.T) {
 	testing.expect(t, event_type_known(EVENT_HANDOFF))
 	testing.expect_value(t, event_type_canonical(EVENT_HANDOFF), EVENT_HANDOFF)
 	testing.expect_value(t, STOP_REASON_HANDOFF, "handoff")
-	testing.expect_value(t, HANDOFF_REASON_BUDGET_EXHAUSTED, "budget_exhausted")
-	testing.expect_value(t, HANDOFF_REASON_CONTEXT_TOO_LONG, "context_too_long")
 	testing.expect_value(t, HANDOFF_REASON_MANUAL, "manual")
+}
+
+// context_warning 是新增的持久事件类型，必须同时登记进两个映射。
+@(test)
+test_context_warning_event_is_known_and_canonical :: proc(t: ^testing.T) {
+	testing.expect(t, event_type_known(EVENT_CONTEXT_WARNING))
+	testing.expect_value(t, event_type_canonical(EVENT_CONTEXT_WARNING), EVENT_CONTEXT_WARNING)
 }
 
 // turn_end.context 只用于观测，缺失时序列化成 null，旧读取方忽略即可。

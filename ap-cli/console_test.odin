@@ -34,6 +34,19 @@ console_render :: proc(t: ^testing.T, prefix: string, events: []string) -> strin
 }
 
 @(test)
+test_console_renders_context_warning :: proc(t: ^testing.T) {
+	out := console_render(
+		t,
+		"console-context-warning",
+		{
+			`{"type":"context_warning","turn":2,"step":3,"estimated_tokens":190000,"limit_tokens":208000,"percent":91}`,
+		},
+	)
+	testing.expect(t, strings.contains(out, "[context] ~91% of budget (190000/208000 tokens)"))
+	testing.expect(t, strings.contains(out, "--handoff"))
+}
+
+@(test)
 test_console_renders_tool_lifecycle :: proc(t: ^testing.T) {
 	out := console_render(
 		t,

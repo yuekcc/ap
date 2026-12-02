@@ -32,8 +32,6 @@ Session_Request :: struct {
 	model:               string, // 空 = 用 Settings.model
 	max_steps:           int,    // 0 = 用 Settings.max_steps
 	max_tokens:          int,    // 0 = 用 Settings.max_tokens
-	// false 关闭自动交接（--no-handoff）。
-	auto_handoff:        bool,
 
 	base_system_prompt: Maybe(string), // 空 = 用 SDK 内置 base
 	prompt_sections:    []string,      // 按顺序 append；空串跳过
@@ -60,7 +58,6 @@ Session :: struct {
 	session_id:   string,
 	max_steps:    int,
 	max_tokens:   int,
-	auto_handoff: bool,
 	events:       []Event,
 	// nil 表示走 provider_stream。测试用它换成假 provider，避免真实 HTTP。
 	provider_call: Provider_Call,
@@ -262,7 +259,6 @@ make_session :: proc(
 		session_id   = session_id,
 		max_steps    = resolved.max_steps,
 		max_tokens   = resolved.max_tokens,
-		auto_handoff = req.auto_handoff,
 		events       = events,
 	}
 }
@@ -382,7 +378,6 @@ turn_run :: proc(
 		s.events,
 		emitter,
 	)
-	loop.handoff_enabled = loop.handoff_enabled && s.auto_handoff
 	defer loop_destroy(&loop)
 	return loop_run_turn(&loop, prompt), ok_error()
 }
@@ -496,8 +491,7 @@ session_seed_user_message :: proc(s: ^Session, content: string) -> (string, Erro
 // ---- handoff（会话级） ----
 //
 // 引擎只产交接文本并写 handoff 事件；创建新 session、打印 id、决定退出码
-// 都属于 CLI adapter。session_handoff 同时服务自动交接（turn 内已经跑过一次
-// 投影）与 manual handoff（--handoff，没有 turn）。
+// 都属于 CLI adapter。session_handoff 服务显式的 manual handoff（--handoff）。
 
 Session_Handoff_Result :: struct {
 	content: string,

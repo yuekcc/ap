@@ -149,8 +149,9 @@ Windows 还要清理管道继承标志。启动子进程前，对前端自己保
 | `tool_execution_end` | `tool_call_id`、`ok`、`content`、`content_ref`、`content_preview`、`images`、`error`、`duration_ms`、`exit_code` | 收尾工具卡片。结果预览截到 200 行或 20000 字节，并提示完整内容在 transcript。`images` 是可选图片附件，前端可忽略。 |
 | `error` | `scope`、`message`、`retryable` | 可重试显示为警告，否则显示为错误。 |
 | `cancel` | `scope` | 显示“已取消”。后面可能还有收尾事件。 |
-| `turn_end` | `stop_reason`、`usage`、`context` | 记录本 turn 的 stop reason。`stop_reason` 可能是 `stop`、`max_tokens`、`max_steps`、`cancelled`、`context_too_long`、`handoff`。`handoff` **不是失败**：本轮正常结束，交接文档已写入 `handoff` 事件，CLI 会创建承载它的新 session。`tool_use` 只出现在 `message_end`，不会出现在 `turn_end`。`context` 是可选观测字段，关闭预算时为 `null`。 |
-| `handoff` | `reason`、`content`、`usage`、`source_events` | 交接文档。投影时忽略，前端可选择展示或忽略。`usage` 已计入 `session_end.usage`。 |
+| `turn_end` | `stop_reason`、`usage`、`context` | 记录本 turn 的 stop reason。`stop_reason` 可能是 `stop`、`max_tokens`、`max_steps`、`cancelled`、`context_too_long`；旧 transcript 还可能有 `handoff`，按普通结束处理。`tool_use` 只出现在 `message_end`，不会出现在 `turn_end`。`context` 是可选观测字段，关闭预算时为 `null`。 |
+| `context_warning` | `turn`、`step`、`estimated_tokens`、`limit_tokens`、`percent` | 上下文达到告警水位。不是失败，可以考虑手动交接。 |
+| `handoff` | `reason`、`content`、`usage`、`source_events` | 手动交接生成的文档。投影时忽略，前端可选择展示或忽略。`usage` 已计入 `session_end.usage`。 |
 | `session_end` | `reason`、`usage` | 记录 session 级结果。通常不直接展示。 |
 | `session_title` | `title` | 会话标题，取最后一条。投影时忽略，用来更新侧栏；`usage` 已计入 `session_end.usage`。 |
 

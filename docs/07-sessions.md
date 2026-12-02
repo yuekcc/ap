@@ -72,14 +72,19 @@ blob 不复制，按内容哈希共享。删除 blob 会同时破坏源会话和
 
 浏览器界面在输入框下方提供同一个入口，见 [第 11 章](11-web.md) 的「手动交接」。
 
-## 自动交接
+## 上下文告警
 
-默认开启。上下文真的不够用时，ap 会自动生成交接文档并创建新会话。你不需要手动加 `--handoff`。
+预算默认开启。估算达到可用水位的 90% 时，ap 会先省略较早的大工具输出，并在 transcript 里追加一条 `context_warning` 事件；`text` 格式下 stderr 也会显示一行提示：
 
-两个开关：
+```text
+[context] ~91% of budget (190000/208000 tokens); use --handoff to continue
+```
 
-- `--no-handoff`：只关闭自动交接。上下文超限时退出 3。
-- `--context-window 0`：关闭整套上下文管理，包括预算和自动交接。手动 `--handoff` 仍然可用。
+告警不是失败，也不会自动创建新会话。`text` 格式下这一行写到 stderr；`stream-json` 会转发 `context_warning` 事件。是否交接由你决定：继续当前会话，或者按上一节手动执行 `--handoff`。
+
+- 告警每个 turn 只写一次，避免同一轮反复刷屏。
+- `context_window_tokens = 0`（或 `--context-window 0`）关闭预算和告警，手动 `--handoff` 仍然可用。
+- provider 返回 `context_too_long` 时，ap 会先收紧预算重发一次；仍然超限就退出 3。此时用 `--handoff` 生成交接文档。
 
 ## 恢复后什么不会变
 

@@ -5,11 +5,21 @@ import "../platform"
 import "base:runtime"
 import "core:strings"
 
-// handoff：上下文真的不够用时，用一次不带工具的模型调用生成交接文档。
+// handoff：调用方显式请求时，用一次不带工具的模型调用生成交接文档。
 //
 // 引擎只负责产交接文本并写 handoff 事件；创建新 session、决定退出码属于
 // CLI adapter。原始 message_end、tool_execution_end、user_message 一律不动，
 // handoff 只追加。见 docs/context-management.md。
+
+// 交接请求的 system 前缀是本次 session 冻结的 prompt 的独立副本，
+// 由调用方释放。
+handoff_frozen_prompt :: proc(project: Project, events: []Event) -> (string, Error) {
+	_, prompt, err := session_system_prompt(project, events)
+	if !is_ok(err) {
+		return "", err
+	}
+	return strings.clone(prompt), ok_error()
+}
 
 // Handoff_Result 归调用方所有：content 需要 delete。
 Handoff_Result :: struct {

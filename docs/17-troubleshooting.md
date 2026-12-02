@@ -53,11 +53,10 @@
 
 处理顺序：
 
-1. 开新会话，把当前结论带过去。
-2. 用 `--handoff` 生成交接文档。
-3. 确认自动交接没有被 `--no-handoff` 关掉。
-4. 确认 `--context-window` 不是 `0`。
-5. 调大 `context_window_tokens`，但要符合配置约束。
+1. 用 `--handoff` 生成交接文档，再在新 session 里继续。
+2. 或者开新会话，把当前结论带过去。
+3. 如果之前收到过 `context_warning`，下次可以在超限前主动交接。
+4. 调大 `context_window_tokens`，但要符合配置约束；`--context-window 0` 会关闭预算与告警。
 
 如果省略发生，stderr 会显示 `[context] elided N tool results`。这是正常行为，不是错误。
 

@@ -38,11 +38,10 @@ DEFAULT_CONTEXT_RESERVE_PERCENT :: 5
 // 交接输出上限是绝对 token 数：交接文本不需要 64K，和 --max-tokens 无关。
 DEFAULT_HANDOFF_MAX_TOKENS :: 16384
 
-// 唯一的上下文决策阈值：估算值达到 target 的 90% 就进入上下文管理流程
-// （先试工具结果省略，仍超阈则 handoff）。
-HANDOFF_TRIGGER_PERCENT :: 90
+// 上下文水位：估算值达到 target 的 90% 就开始省略工具结果，并写一条
+// context_warning。是否交接由调用方决定，引擎不自动交接。
+CONTEXT_WARNING_PERCENT :: 90
 // 省略的收敛目标：一次省略把水位压到 target 的 80%，避免每 step 重排。
-// 它不决定是否交接，决定交不交接的只有 HANDOFF_TRIGGER_PERCENT。
 CONTEXT_ELIDE_TARGET_PERCENT :: 80
 
 settings_defaults :: proc() -> Settings {

@@ -29,9 +29,8 @@
 | `--model <id>` | model_id | 覆盖 model |
 | `--max-steps <n>` | 正整数 | 单个 turn 的最大 step 数 |
 | `--max-tokens <n>` | 正整数 | 单次响应的 `max_tokens` |
-| `--context-window <n>` | 非负整数 | 覆盖 `context_window_tokens`；`0` 关闭预算与自动交接 |
+| `--context-window <n>` | 非负整数 | 覆盖 `context_window_tokens`；`0` 关闭预算与告警 |
 | `--handoff [提示词]` | 可选文本 | 立即生成交接文档并创建新 session；需与 `-s`、`-c` 或 `--fork-session` 连用 |
-| `--no-handoff` | — | 关闭自动交接，`context_too_long` 恢复为退出 3 |
 | `--output-format <fmt>` | `text`、`json`、`stream-json` | 输出格式，默认 `text` |
 | `--no-agents-md` | — | 不注入全局和项目 `AGENTS.md` |
 | `--no-skills` | — | 不扫描、不注入技能清单 |
@@ -43,7 +42,7 @@
 约束：
 
 - `-s` 与 `-c` 互斥。`--fork-session` 必须与其中之一连用。
-- `--handoff` 必须与 `-s`、`-c` 或 `--fork-session` 之一连用，与 `--print-system-prompt` 互斥，与 `--no-handoff` 互斥。源 session 没有任何 `user_message` 时退出 2。
+- `--handoff` 必须与 `-s`、`-c` 或 `--fork-session` 之一连用，与 `--print-system-prompt` 互斥。源 session 没有任何 `user_message` 时退出 2。
 - `--context-window` 必须是非负整数。`0` 表示显式关闭预算，与不传不等价：不传时取配置值，默认为 `1048576`。
 - `--session` 的取值不能是 `.`、`..`，也不能包含 `/`、`\` 或 NUL。
 - `--max-steps` 与 `--max-tokens` 必须是正整数。
@@ -71,9 +70,10 @@
 - 源 session 先写 `handoff` 事件与 `session_end`，再创建新 session。两者的 `session_end.usage` 都包含交接那次调用。
 - 新 session 走正常 new session 路径：重新组装 system prompt，用当前工具集、当前模型、当前 `AGENTS.md` 与技能。**不是 fork**。第一条事件是承载交接文档的 `user_message`，首行为 `## Handoff from the previous session`。
 - `text` 格式下交接文档不进 stdout，stderr 写一行 `handoff created session <id>`；`json` 格式新增顶层 `handoff` 对象（见下）；`stream-json` 先转发 `handoff` 事件与源 session 的 `session_end`，再输出新 session 的 `session_start` 和它的 `session_end`（有聚焦提示词时中间还有那个 turn 的事件），消费方据此切到新 session。
-- 交接成功退出 0，`stop_reason` 为 `handoff`。交接失败按 `--no-handoff` 的行为结束，退出 3。
+- 交接成功退出 0，`json` 的 `handoff.reason` 为 `manual`。没有聚焦提示词时没有 turn，`stop_reason` 为空；有聚焦提示词时 `stop_reason` 来自新 session 的那个 turn。
+- 交接失败按普通 provider 错误结束，退出 3。
 
-自动交接（`budget_exhausted`、`context_too_long`）不需要 `--handoff`：预算默认开启，上下文真的不够用时自动发生。`--no-handoff` 关闭它，`context_window_tokens = 0` 把整套上下文管理关掉。
+引擎不自动交接。预算默认开启，估算达到 90% 时写 `context_warning`；是否执行 `--handoff` 由用户决定。`context_window_tokens = 0` 把整套上下文管理关掉，手动 `--handoff` 不受影响。
 
 ## session-title
 
@@ -164,22 +164,22 @@ continue with -s <session_id>
 }
 ```
 
-`stop_reason` 的取值是 `stop`、`max_tokens`、`max_steps`、`cancelled`、`context_too_long`、`handoff`。字段没有值时写 `null`，不要用 0 冒充真实值。`tool_use` 只出现在 provider 结束原因里，不是最终 turn 的 `stop_reason`。
+`stop_reason` 的取值是 `stop`、`max_tokens`、`max_steps`、`cancelled`、`context_too_long`。旧 transcript 还可能有 `handoff`，读取方按普通结束处理。字段没有值时写 `null`，不要用 0 冒充真实值。`tool_use` 只出现在 provider 结束原因里，不是最终 turn 的 `stop_reason`。
 
 有交接时新增顶层字段，没有时为 `null`：
 
 ```json
 "handoff": {
-  "reason": "budget_exhausted",
+  "reason": "manual",
   "session_id": "ses_...",
   "content": "...",
   "usage": { "...": "..." }
 }
 ```
 
-`session_id` 是承载交接文档的新 session，`content` 是交接文档正文，`usage` 是生成它那次调用的用量。`reason` 取 `budget_exhausted`、`context_too_long` 或 `manual`。
+`session_id` 是承载交接文档的新 session，`content` 是交接文档正文，`usage` 是生成它那次调用的用量。`reason` 新写入只有 `manual`；旧 transcript 可能还有 `budget_exhausted` 或 `context_too_long`。
 
-`usage` 只在 `stop`、`max_tokens`、`max_steps` 三条正常结束路径填入本 turn 的累加。交接成功时本 turn 的 `usage` 仍可能是 `null`（预算耗尽路径没有发出主请求），交接那次调用的用量看 `handoff.usage` 与 `session_end.usage`。取消、`context_too_long`、provider 最终失败和工具基础设施故障的 usage 各字段为 `null`。取消的 `stop_reason` 是 `cancelled`。provider 最终失败和工具基础设施故障可能让 `stop_reason` 为 `null`。整个 session 的累计看 `session_end.usage`。
+`usage` 只在 `stop`、`max_tokens`、`max_steps` 三条正常结束路径填入本 turn 的累加。手动交接没有跑 turn 时，本 turn 的 `usage` 是 `null`；交接那次调用的用量看 `handoff.usage` 与 `session_end.usage`。取消、`context_too_long`、provider 最终失败和工具基础设施故障的 usage 各字段为 `null`。取消的 `stop_reason` 是 `cancelled`。provider 最终失败和工具基础设施故障可能让 `stop_reason` 为 `null`。整个 session 的累计看 `session_end.usage`。
 
 没有任何 assistant 文本时，`result` 是空字符串。`text` 格式下 stdout 不写任何字节。
 
@@ -188,7 +188,7 @@ continue with -s <session_id>
 诊断日志追加到 `$AP_CONFIG/logs/app-YYYY-MM-DD.log`，按本地日期一天一个文件。
 
 - 默认级别是 warning。`log_error` 始终输出，`log_warn` 在 warning 及以上输出。`--verbose` 加上 info，`--debug` 再加上 debug。
-- info 记录一次运行的主干：启动环境（cwd、配置目录）、session 打开（来源、model、agent）、每个 turn 的配置、每次 provider 请求的消息数与工具数与估算 token 与预算、每个 step 的 `stop_reason`、自动交接的原因。
+- info 记录一次运行的主干：启动环境（cwd、配置目录）、session 打开（来源、model、agent）、每个 turn 的配置、每次 provider 请求的消息数与工具数与估算 token 与预算、每个 step 的 `stop_reason`、上下文告警。
 - debug 记录排查细节：provider 的请求地址与请求字节数、完整请求 header 与请求体（`Authorization` 值替换为 `Bearer ***`）、响应 header 与响应正文（SSE 原始字节或错误正文，单次上限 1MiB）、传输结果（状态码、失败类型、缓冲字节数）、重试次数与等待时间、`context_too_long` 后收紧预算、每次工具调用的耗时与退出码与参数和结果字节数、transcript 里被跳过的未知事件。
 - 一条日志一行：`YYYY-MM-DD HH:MM:SS [level] message`。消息自带换行时，续行保留同一前缀并缩进两格。
 - 进程内第一条日志才创建 `logs/` 和文件。整次运行没有日志就不留空文件。
@@ -200,7 +200,7 @@ continue with -s <session_id>
 
 | 码 | 含义 |
 | --- | --- |
-| 0 | 正常结束，包括 `stop_reason` 为 `max_steps`、`max_tokens` 或 `handoff` |
+| 0 | 正常结束，包括 `stop_reason` 为 `max_steps`、`max_tokens`，或手动交接成功 |
 | 1 | 内部错误，例如 transcript 写入或 flush 失败、事件序列化失败 |
 | 2 | 用法或配置错误，例如参数非法、模型未配置、`$AP_CONFIG` 不可写、找不到 bash、session 不存在 |
 | 3 | provider 错误，例如鉴权失败、模型不存在、重试耗尽，以及关闭或退出的 `context_too_long` |

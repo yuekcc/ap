@@ -24,7 +24,7 @@ user_message
 - 重试不写新的 `step_start`，只写 `error.attempt` 增加的 `error` 事件。
 - 取消在每个 step 顶部、每个工具执行前检查。取消路径见 [errors-and-cancellation.md](errors-and-cancellation.md)。
 
-`turn_end.stop_reason` 只有六个取值：`stop`、`max_tokens`、`max_steps`、`cancelled`、`context_too_long`、`handoff`。`handoff` 不是失败：本轮正常结束，交接文档已写入 `handoff` 事件，由 CLI 创建承载它的新 session。assistant 的 `message_end.stop_reason` 取 `stop`、`tool_use`、`max_tokens`、`cancelled`。
+`turn_end.stop_reason` 由 Loop 产生的取值是 `stop`、`max_tokens`、`max_steps`、`cancelled`、`context_too_long`。旧 transcript 里还可能出现 `handoff`：它表示自动交接时代的一轮正常结束，读取方应按普通结束处理。assistant 的 `message_end.stop_reason` 取 `stop`、`tool_use`、`max_tokens`、`cancelled`。
 
 以下路径不写 `turn_end`：provider 最终失败、上下文组装失败、工具 schema 解析失败、工具 fatal 故障、transcript 写入失败。它们以 `session_end(reason=error)` 结束。transcript 写入失败时可能连 `session_end` 也无法落盘。
 
@@ -122,7 +122,7 @@ user_message
 | `turn_start` | `turn` | 从 1 开始，session 内继续递增 |
 | `turn_end` | `turn`、`stop_reason`、`usage`、`context` | 结束本 turn |
 
-`turn_end.turn` 与对应的 `turn_start.turn` 相同。`stop_reason` 取六个终止值之一。
+`turn_end.turn` 与对应的 `turn_start.turn` 相同。`stop_reason` 取上面的终止值之一。
 
 `context` 是可选字段：开启预算时记录本 turn 最后一次 step 决策后的快照，`context_window_tokens` 为 0 时为 `null`。
 
@@ -138,13 +138,28 @@ user_message
 
 这些字段只用于观测，不进 transcript 以外的任何地方，也不进入 messages。旧版本读新 transcript 时忽略整个字段。计算规则见 [context-management.md](context-management.md)。
 
-## handoff
+## context_warning
 
-把即将结束的对话压缩成交接文档的那一次模型调用的产物。它只追加，不改写任何历史事件。
+估算达到可用水位的 90% 时写一条，提醒调用方考虑手动交接。它只追加，不改写任何历史事件；每个 turn 最多一条。
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `reason` | string | `budget_exhausted`、`context_too_long` 或 `manual` |
+| `turn` | int | 当前 turn |
+| `step` | int | 首次越过水位的 step |
+| `estimated_tokens` | int | 校准后的估算值 |
+| `limit_tokens` | int | 本 step 的 `target` |
+| `percent` | int | `estimated_tokens * 100 / limit_tokens` |
+
+- 它不是失败：不写 `error`，不改变 `stop_reason`。
+- 同时登记进 `event_type_known` 与 `event_type_canonical`；恢复时保留，投影时忽略。
+
+## handoff
+
+用户显式执行 `--handoff` 时，把对话压缩成交接文档的那一次模型调用的产物。它只追加，不改写任何历史事件。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `reason` | string | 新写入只有 `manual`；旧 transcript 可能还有 `budget_exhausted`、`context_too_long` |
 | `content` | string | 交接文档正文；写入 blob 时为空串 |
 | `content_ref`、`content_bytes`、`content_preview` | 可选 | blob 引用、字节数与预览，规则与其它内容字段一致 |
 | `usage` | usage | 这次交接调用本身的用量；未调用时为全 `null` |

@@ -39,8 +39,7 @@ ap 的输出分两路。看懂这两路，比记住每个参数更重要。
 | `max_tokens` | 单次回答达到上限 | 让它继续，或缩小任务 |
 | `max_steps` | 达到单轮步数上限 | 增加 `--max-steps`，或拆任务 |
 | `cancelled` | 被信号取消 | 检查已产生的副作用 |
-| `context_too_long` | 上下文超限，且没有完成交接 | 开新会话，或启用自动交接 |
-| `handoff` | 已生成交接文档并创建新会话 | 用新 session id 继续 |
+| `context_too_long` | 收紧预算后仍超限 | 用 `--handoff` 生成交接，或开新会话 |
 
 `text` 格式的 stdout 只有最终文本。想区分“正常说完”和“被截断”，用 `--output-format json` 读 `stop_reason`。
 
@@ -77,10 +76,10 @@ transcript 只追加，不改写。工具参数、工具结果和最终文本都
 
 | 码 | 含义 |
 | --- | --- |
-| 0 | 正常结束，包括 `max_steps`、`max_tokens` 和 `handoff` |
+| 0 | 正常结束，包括 `max_steps`、`max_tokens` 和手动交接 |
 | 1 | 内部错误，例如 transcript 写入失败 |
 | 2 | 用法、配置或恢复错误 |
-| 3 | 模型接口错误，或关闭交接后的上下文超限 |
+| 3 | 模型接口错误，或上下文超限 |
 | 4 | 工具基础设施故障 |
 | 130 | Ctrl+C 或 SIGINT |
 | 143 | SIGTERM |

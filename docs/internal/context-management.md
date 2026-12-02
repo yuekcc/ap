@@ -208,16 +208,28 @@ transcript 只追加，所以第 N 步发出的 messages 一定是第 N+1 步 me
 每个 step 计算一次，顺序固定：
 
 1. 用不省略的投影估算 `estimated`。
-2. `estimated * 100 < target * HANDOFF_TRIGGER_PERCENT`（90%）→ 直接发请求。
+2. `estimated * 100 < target * CONTEXT_WARNING_PERCENT`（90%）→ 直接发请求。
 3. 否则先省略工具结果（见下节），把 `estimated'` 压向 `target * CONTEXT_ELIDE_TARGET_PERCENT`（80%）。省略是廉价尝试：不调模型、不新建 session。
 4. `estimated' * 100 < target * 90%` → 用省略后的投影发请求，stderr 写一行 `[context] elided N tool results, ~M tokens saved`。
-5. 仍 `>= target * 90%` → 进入交接流程。
+5. 仍 `>= target * 90%` → 写一条 `context_warning`，然后照常发请求。是否交接由调用方决定。
 
-90% 是唯一的决策阈值。80% 只是省略的收敛目标，决定一次省略把水位压到多低。
+90% 是唯一的决策阈值。它同时用于触发省略和写告警。80% 只是省略的收敛目标，决定一次省略把水位压到多低。
 
 ### 观测
 
 `turn_end` 的可选字段 `context` 记录本 turn 最后一次 step 决策后的值。`context_window_tokens = 0` 时整个字段为 `null`。字段定义见 [react-loop-and-session.md](react-loop-and-session.md)。
+
+达到告警水位时追加一条 `context_warning` 事件，每个 turn 最多一条：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `turn` | int | 当前 turn |
+| `step` | int | 首次越过水位的 step |
+| `estimated_tokens` | int | 校准后的估算值 |
+| `limit_tokens` | int | 本 step 的 `target` |
+| `percent` | int | `estimated_tokens * 100 / limit_tokens` |
+
+告警不是失败：不写 `error`，不改变 `stop_reason`，投影时忽略。
 
 ## 工具结果省略
 
@@ -259,17 +271,15 @@ transcript 只追加，所以第 N 步发出的 messages 一定是第 N+1 步 me
 
 ## handoff
 
-上下文真的不够用时，用一次不带工具的模型调用生成交接文档，再由 CLI 起一个新 session 承载它。
+交接是显式操作：用户传 `--handoff` 时，用一次不带工具的模型调用生成交接文档，再由 CLI 起一个新 session 承载它。引擎不会因为预算耗尽或 `context_too_long` 自动生成交接。
 
 ### 触发条件
 
 | 场景 | `reason` | 行为 |
 | --- | --- | --- |
-| 省略后仍超 `target` | `budget_exhausted` | 不调 provider 主请求，直接生成交接 |
-| provider 第二次返回 `context_too_long` | `context_too_long` | 先收紧预算重算重发一次，仍超限才生成交接 |
-| 用户传 `--handoff` | `manual` | 直接生成交接，不跑 turn |
+| 用户传 `--handoff` | `manual` | 生成交接，不自动跑 turn；带聚焦提示词时新 session 跑一个 turn |
 
-`context_window_tokens = 0` 或 `--no-handoff` 时只有 `--handoff` 一条路径生效。
+`context_window_tokens = 0` 只关闭预算与告警，不影响手动 `--handoff`。
 
 ### 生成交接文档
 
@@ -279,7 +289,7 @@ transcript 只追加，所以第 N 步发出的 messages 一定是第 N+1 步 me
 - system 消息 = 本 session 冻结的 system prompt + `\n` + `handoff.md` 全文。拼在后面而不是替换：技能清单与 `AGENTS.md` 硬约束只在冻结 prompt 里；冻结 prompt 是稳定前缀，与主请求共用同一段字节。
 - messages = 省略后的投影，加上可选的聚焦提示词（`--handoff "<prompt>"` 的那段文本）作为最后一条 `user` 消息。投影的预算是 `context_window_tokens - handoff_max_tokens - reserve`，其中 `reserve` 是同一个窗口余量（默认 `52428`）；system 消息本身也计入。
 - `max_tokens = handoff_max_tokens`（默认 `16384`），不取 `--max-tokens`。`include_usage` 跟随 `stream_include_usage`。
-- 只尝试一次，不重试。失败时写 `error(scope=llm, kind=<原错误>, message="handoff failed: ...")` 并按 `--no-handoff` 的路径结束。
+- 只尝试一次，不重试。失败时写 `error(scope=llm, kind=<原错误>, message="handoff failed: ...")`，按普通 provider 错误结束，退出 3。
 - 输出正文直接作为交接文档，不改写、不重排、不加包装。输出为空视为失败。
 - 交接文档的语言跟随对话所用的语言，代码标识符、路径与命令保持原文。
 
@@ -287,7 +297,7 @@ transcript 只追加，所以第 N 步发出的 messages 一定是第 N+1 步 me
 
 ### 事件
 
-新增持久事件 `handoff`，字段见 [react-loop-and-session.md](react-loop-and-session.md)。它同时登记进 `event_type_known` 与 `event_type_canonical`，恢复时保留，投影时忽略。`handoff.usage` 计入 `session_end.usage`。
+持久事件 `handoff`，字段见 [react-loop-and-session.md](react-loop-and-session.md)。它同时登记进 `event_type_known` 与 `event_type_canonical`，恢复时保留，投影时忽略。`handoff.usage` 计入 `session_end.usage`。新写入的 `reason` 只有 `manual`；旧 transcript 可能还有 `budget_exhausted` 或 `context_too_long`，读取方按字符串处理。
 
 ### 新 session
 
@@ -300,21 +310,22 @@ CLI adapter 在拿到交接文本后创建新 session。引擎不参与。
 
 ## context_too_long
 
-关闭自动交接时行为不变：provider 返回 `context_too_long` 是上下文超限的唯一出口。识别规则见 [provider.md](provider.md)。
+provider 返回 `context_too_long` 是上下文超限的唯一出口。识别规则见 [provider.md](provider.md)。
 
-1. 不重试。
-2. 写 `error(scope=llm, kind=context_too_long, retryable=false)`。消息固定为 `context too long; start a new session or reduce input`。
-3. 写 `turn_end(stop_reason=context_too_long)`。
-4. 本次 turn 的 `result_text` 保留最后一个 assistant 文本。
-5. `ap-cli` 写 `session_end(reason=error)`，退出 3。
+1. 第一次收到时，把预算水位收紧到目标的一半，重新省略投影并重发同一个 step。不写 `error`、不增加 step、不写 `turn_end`。
+2. 第二次仍超限：不重试。
+3. 写 `error(scope=llm, kind=context_too_long, retryable=false)`。消息固定为 `context too long; start a new session or reduce input`。
+4. 写 `turn_end(stop_reason=context_too_long)`。
+5. 本次 turn 的 `result_text` 保留最后一个 assistant 文本。
+6. `ap-cli` 写 `session_end(reason=error)`，退出 3。
 
-开启自动交接时，这条路径只在交接自身失败后退回使用。纠正顺序见 [errors-and-cancellation.md](errors-and-cancellation.md)。
+引擎不自动交接。用户可以在结束后运行 `ap -s <id> --handoff` 生成交接文档，再在新 session 里继续。纠正顺序见 [errors-and-cancellation.md](errors-and-cancellation.md)。
 
 ## 相关文档
 
 - [react-loop-and-session.md](react-loop-and-session.md)：事件 schema、`handoff` 事件、恢复与 fork
-- [errors-and-cancellation.md](errors-and-cancellation.md)：`context_too_long` 的纠正路径与交接失败
-- [cli-and-config.md](cli-and-config.md)：`--context-window`、`--handoff`、`--no-handoff`
+- [errors-and-cancellation.md](errors-and-cancellation.md)：`context_too_long` 的纠正路径
+- [cli-and-config.md](cli-and-config.md)：`--context-window`、`--handoff`
 - [provider.md](provider.md)：请求格式与 `context_too_long` 识别
 - [skills.md](skills.md)：技能发现与 `SKILL.md` 格式
 - [tools.md](tools.md)：工具契约与 blob

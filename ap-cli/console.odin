@@ -257,6 +257,16 @@ console_transcript_line :: proc(c: ^Console, line: string) {
 		console_error(c, ev.scope, ev.message, ev.retryable)
 	case protocol.EVENT_CANCEL:
 		console_note(c, fmt.tprintf("cancelled [%s]", ev.scope))
+	case protocol.EVENT_CONTEXT_WARNING:
+		console_note(
+			c,
+			fmt.tprintf(
+				"[context] ~%d%% of budget (%d/%d tokens); use --handoff to continue",
+				ev.percent,
+				ev.estimated_tokens,
+				ev.limit_tokens,
+			),
+		)
 	case protocol.EVENT_TURN_END:
 		console_turn_end(c, ev.stop_reason)
 	case:

@@ -587,12 +587,11 @@ test_loop_turn_end_write_failure_is_fatal :: proc(t: ^testing.T) {
 	loop_test_finish(&loop, dir)
 }
 
-// 不允许交接时（--no-handoff）维持现状：
-// 写 error、写 turn_end(context_too_long)、按 provider 错误结束。
+// provider 报超限且收紧预算也救不回来：写 error、写 turn_end(context_too_long)。
 @(test)
-test_loop_context_too_long_without_handoff :: proc(t: ^testing.T) {
+test_loop_context_too_long_ends_turn :: proc(t: ^testing.T) {
 	loop, _, dir := loop_test_setup(t, "loop-ctx")
-	loop.handoff_enabled = false
+	loop.settings.context_window_tokens = 0
 	state := Fake_Provider {
 		responses = []Fake_Response {
 			{error = Provider_Error{kind = .Context_Too_Long, message = "too long", retryable = false}},
@@ -641,59 +640,14 @@ test_loop_context_too_long_corrects_then_succeeds :: proc(t: ^testing.T) {
 	loop_test_finish(&loop, dir)
 }
 
-// 第二次仍超限就生成交接文档：写 handoff 事件，stop_reason 变 handoff。
+// 第二次仍超限就结束 turn。引擎不自动交接，交接由调用方显式发起。
 @(test)
-test_loop_context_too_long_twice_triggers_handoff :: proc(t: ^testing.T) {
-	loop, _, dir := loop_test_setup(t, "loop-ctx-handoff")
+test_loop_context_too_long_twice_ends_turn :: proc(t: ^testing.T) {
+	loop, _, dir := loop_test_setup(t, "loop-ctx-twice")
 	state := Fake_Provider {
 		responses = []Fake_Response {
 			{error = Provider_Error{kind = .Context_Too_Long, message = "too long", retryable = false}},
 			{error = Provider_Error{kind = .Context_Too_Long, message = "still too long", retryable = false}},
-			{text = "handoff doc body", stop = .Stop, usage = Usage{input_tokens = 11, output_tokens = 7}},
-		},
-	}
-	fake_provider_state = state
-	defer fake_provider_state = {}
-	result := loop_run_turn(&loop, "big")
-	testing.expect_value(t, result.error_kind, Error_Kind.None)
-	testing.expect_value(t, result.stop_reason, "handoff")
-	testing.expect_value(t, result.handoff_content, "handoff doc body")
-	testing.expect_value(t, result.handoff_reason, "context_too_long")
-
-	events, _ := transcript_read_all(loop.project, loop.session_id)
-	handoffs := make([dynamic]Handoff_Event, 0, 1)
-	for ev in events {
-		if ev.type != "handoff" {
-			continue
-		}
-		handoff: Handoff_Event
-		json.unmarshal_string(ev.line, &handoff)
-		append(&handoffs, handoff)
-	}
-	testing.expect_value(t, len(handoffs), 1)
-	testing.expect_value(t, handoffs[0].reason, "context_too_long")
-	testing.expect_value(t, handoffs[0].content, "handoff doc body")
-	testing.expect(t, handoffs[0].source_events > 0)
-	testing.expect_value(t, handoffs[0].usage.?.input_tokens.?, 11)
-
-	last := events[len(events) - 1]
-	testing.expect_value(t, last.type, "turn_end")
-	end: Turn_End_Event
-	json.unmarshal_string(last.line, &end)
-	testing.expect_value(t, end.stop_reason, "handoff")
-	loop_test_finish(&loop, dir)
-}
-
-// 交接调用的失败退回现状：error + turn_end(context_too_long)。
-@(test)
-test_loop_handoff_failure_falls_back :: proc(t: ^testing.T) {
-	loop, _, dir := loop_test_setup(t, "loop-ctx-handoff-fail")
-	state := Fake_Provider {
-		responses = []Fake_Response {
-			{error = Provider_Error{kind = .Context_Too_Long, message = "too long", retryable = false}},
-			{error = Provider_Error{kind = .Context_Too_Long, message = "still too long", retryable = false}},
-			// 交接调用返回空文本，视为失败。
-			{text = "", stop = .Stop},
 		},
 	}
 	fake_provider_state = state
@@ -701,17 +655,52 @@ test_loop_handoff_failure_falls_back :: proc(t: ^testing.T) {
 	result := loop_run_turn(&loop, "big")
 	testing.expect_value(t, result.error_kind, Error_Kind.Provider)
 	testing.expect_value(t, result.stop_reason, "context_too_long")
+
 	events, _ := transcript_read_all(loop.project, loop.session_id)
-	has_error := false
-	has_handoff := false
 	for ev in events {
-		if ev.type == "error" do has_error = true
-		if ev.type == "handoff" do has_handoff = true
+		testing.expect_value(t, ev.type == "handoff", false)
 	}
-	testing.expect(t, has_error)
-	testing.expect(t, !has_handoff)
 	last := events[len(events) - 1]
 	testing.expect_value(t, last.type, "turn_end")
+	end: Turn_End_Event
+	json.unmarshal_string(last.line, &end)
+	testing.expect_value(t, end.stop_reason, "context_too_long")
+	loop_test_finish(&loop, dir)
+}
+
+// 达到告警水位只写一次 context_warning，然后照常发请求。
+@(test)
+test_loop_context_warning_is_written_once_per_turn :: proc(t: ^testing.T) {
+	loop, _, dir := loop_test_setup(t, "loop-ctx-warning")
+	// 把窗口压到很小，system prompt 加工具定义就超过 90%。
+	loop.settings.context_window_tokens = 20
+	loop.max_tokens = 1
+	state := Fake_Provider {
+		responses = []Fake_Response {
+			{text = "done", stop = .Stop},
+		},
+	}
+	fake_provider_state = state
+	defer fake_provider_state = {}
+	result := loop_run_turn(&loop, "hello")
+	testing.expect_value(t, result.error_kind, Error_Kind.None)
+	testing.expect_value(t, result.stop_reason, "stop")
+
+	events, _ := transcript_read_all(loop.project, loop.session_id)
+	warnings := 0
+	for ev in events {
+		if ev.type != "context_warning" {
+			continue
+		}
+		warnings += 1
+		warning: Context_Warning_Event
+		testing.expect_value(t, json.unmarshal_string(ev.line, &warning), nil)
+		testing.expect_value(t, warning.turn, 1)
+		testing.expect(t, warning.step > 0)
+		testing.expect(t, warning.limit_tokens > 0)
+		testing.expect(t, warning.percent >= CONTEXT_WARNING_PERCENT)
+	}
+	testing.expect_value(t, warnings, 1)
 	loop_test_finish(&loop, dir)
 }
 

@@ -72,13 +72,6 @@ Loop_Result :: struct {
 	cancelled:    bool,
 	error_kind:   Error_Kind,
 	fatal_error:  string,
-	// 交接成功时的正文与原因，归调用方所有（需要释放 content）。
-	// 创建新 session 由 CLI adapter 负责，引擎只产文本。
-	handoff_content: string,
-	handoff_reason:  string,
-	// 交接那次调用本身的用量。在没有主请求的预算耗尽路径上，它是本 turn
-	// 唯一的真实用量。
-	handoff_usage:   Usage,
 }
 
 Provider_Call :: #type proc(
@@ -128,8 +121,8 @@ Loop :: struct {
 	calibration_percent: int,
 	last_request_estimate: int,
 	last_observed_input: int,
-	// 自动交接开关：--no-handoff 时为 false。
-	handoff_enabled: bool,
+	// 本 turn 是否已经写过 context_warning；每 turn 只提醒一次。
+	context_warning_sent: bool,
 	// 本 turn 最后一次 step 的预算快照；预算关闭时保持 nil。
 	turn_context: Maybe(Turn_Context),
 	// provider 会把 message_id / tool call id/name 借给 loop 使用；assembler
@@ -232,7 +225,6 @@ loop_init :: proc(
 		historical_usage = historical_usage_from_events(events),
 		turn = next_turn_from_events(events),
 		calibration_percent = 100,
-		handoff_enabled = true,
 	}
 	loop.events = make([dynamic]Event, len(events), len(events) + 16)
 	copy(loop.events[:], events)
@@ -747,6 +739,7 @@ loop_reset_attempt :: proc(l: ^Loop) {
 loop_run_turn :: proc(l: ^Loop, prompt: string) -> (result: Loop_Result) {
 	result.error_kind = .None
 	l.turn_usage = Usage{}
+	l.context_warning_sent = false
 	// 上一轮的结果文本已随 Loop_Result 交给调用方（独立副本），这里释放 loop 内的。
 	delete(l.last_text)
 	l.last_text = ""
@@ -867,11 +860,11 @@ loop_run_turn :: proc(l: ^Loop, prompt: string) -> (result: Loop_Result) {
 			)
 		}
 		if target > 0 &&
-		   context_in.estimated_tokens * 100 >= target * HANDOFF_TRIGGER_PERCENT {
-			if !l.handoff_enabled {
-				return loop_context_exhausted(l, result, step)
+		   context_in.estimated_tokens * 100 >= target * CONTEXT_WARNING_PERCENT {
+			if !l.context_warning_sent {
+				l.context_warning_sent = true
+				loop_write_context_warning(l, context_in, target, step)
 			}
-			return loop_handoff_turn(l, result, step, HANDOFF_REASON_BUDGET_EXHAUSTED)
 		}
 		all_messages := make([dynamic]Chat_Message, 0, len(context_in.messages) + 1, alloc)
 		append(&all_messages, Chat_Message{role = ROLE_SYSTEM, content = context_in.system_prompt})
@@ -930,8 +923,8 @@ loop_run_turn :: proc(l: ^Loop, prompt: string) -> (result: Loop_Result) {
 			}
 			if perr.kind == .Context_Too_Long {
 				// 估算失误不该直接放弃：第一次收到超限时收紧预算重发同一 step，
-				// 不写 error、不增加 step、不写 turn_end。第二次才进入交接。
-				if target > 0 && l.handoff_enabled && !tightened {
+				// 不写 error、不增加 step、不写 turn_end。第二次才结束 turn。
+				if target > 0 && !tightened {
 					tightened = true
 					if tightened_request(l, context_in, alloc, target, &req) {
 						platform.log_debug(
@@ -996,10 +989,7 @@ loop_run_turn :: proc(l: ^Loop, prompt: string) -> (result: Loop_Result) {
 			return result
 		}
 		if context_too_long {
-			// 允许交接时，先强制重算一次并换一份更紧的投影，仍不够就交接。
-			if target > 0 && l.handoff_enabled {
-				return loop_handoff_turn(l, result, step, HANDOFF_REASON_CONTEXT_TOO_LONG)
-			}
+			// 收紧预算重发仍超限就结束 turn。是否交接由调用方决定。
 			return loop_context_exhausted(l, result, step)
 		}
 		if !success {
@@ -1083,6 +1073,25 @@ loop_record_context :: proc(l: ^Loop, context_in: Budgeted_Context, target: int)
 	}
 }
 
+// 告警只是观测事件；写失败不能挡住主请求，记日志后继续。
+loop_write_context_warning :: proc(l: ^Loop, context_in: Budgeted_Context, target, step: int) {
+	if target <= 0 {
+		return
+	}
+	h := make_header(l.store, EVENT_CONTEXT_WARNING)
+	ev := Context_Warning_Event {
+		header           = h,
+		turn             = l.turn - 1,
+		step             = step,
+		estimated_tokens = context_in.estimated_tokens,
+		limit_tokens     = target,
+		percent          = context_in.estimated_tokens * 100 / target,
+	}
+	if err := loop_append(l, ev, h); !is_ok(err) {
+		platform.log_error("cannot write context_warning: %s", err.message)
+	}
+}
+
 // 实际发出的这一份请求的原始估算，作为下一次 usage 校准的分母。
 request_raw_estimate :: proc(context_in: Budgeted_Context) -> int {
 	return estimate_request_tokens(
@@ -1125,7 +1134,7 @@ tightened_request :: proc(
 	return true
 }
 
-// 不允许交接时的现状出口：写 error、写 turn_end、按 provider 错误返回。
+// 上下文超限的出口：写 error、写 turn_end、按 provider 错误返回。
 loop_context_exhausted :: proc(l: ^Loop, result: Loop_Result, step: int) -> Loop_Result {
 	out := result
 	_ = loop_write_error(
@@ -1141,58 +1150,5 @@ loop_context_exhausted :: proc(l: ^Loop, result: Loop_Result, step: int) -> Loop
 	out.result_text = strings.clone(l.last_text)
 	// turn_end 写不进去时 loop_finish_turn 会把 out 标成 Internal。
 	loop_finish_turn(l, &out, STOP_REASON_CONTEXT_TOO_LONG, step)
-	return out
-}
-
-// 交接请求的 system 前缀是本次 session 冻结的 prompt 的独立副本，
-// 由 loop_handoff_turn 释放。
-handoff_frozen_prompt :: proc(project: Project, events: []Event) -> (string, Error) {
-	_, prompt, err := session_system_prompt(project, events)
-	if !is_ok(err) {
-		return "", err
-	}
-	return strings.clone(prompt), ok_error()
-}
-
-// 生成交接文档并结束本次 turn。失败时退回 loop_context_exhausted 的路径。
-loop_handoff_turn :: proc(l: ^Loop, result: Loop_Result, step: int, reason: string) -> Loop_Result {
-	out := result
-	platform.log_info("step %d: handoff (%s)", step, reason)
-	frozen_prompt, serr := handoff_frozen_prompt(l.project, l.events[:])
-	if !is_ok(serr) {
-		return loop_context_exhausted(l, result, step)
-	}
-	defer delete(frozen_prompt)
-	handoff, written, herr := handoff_run(
-		{
-			project = l.project,
-			store = l.store,
-			settings = l.settings,
-			provider = &l.provider,
-			provider_call = l.provider_call,
-			model = l.model,
-			frozen_system_prompt = frozen_prompt,
-			events = l.events[:],
-			// 自动交接没有聚焦提示词：那个入口只有 --handoff，走的是 session_handoff。
-			focus_prompt = "",
-			reason = reason,
-			cancel = l.cancel,
-			on_transcript = l.emitter.on_transcript,
-			user = l.emitter.user,
-		},
-		context.allocator,
-	)
-	if herr.kind != .None {
-		_ = loop_write_error(l, SCOPE_LLM, herr.kind, fmt.tprintf("handoff failed: %s", herr.message), false, 1)
-		return loop_context_exhausted(l, result, step)
-	}
-	// 事件行归 loop.events 所有，随 loop_destroy 释放。
-	append(&l.events, written)
-	out.handoff_content = handoff.content
-	out.handoff_reason = reason
-	out.handoff_usage = handoff.usage
-	out.result_text = strings.clone(l.last_text)
-	// turn_end 缺失时不能把交接结果当成功，调用方会据此创建新 session。
-	loop_finish_turn(l, &out, STOP_REASON_HANDOFF, step)
 	return out
 }

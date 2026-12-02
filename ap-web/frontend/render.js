@@ -640,6 +640,16 @@ export function applyEvent(state, event, mode = "live") {
 			);
 		case "cancel":
 			return addNotice(state, `cancelled [${event.scope || ""}]`, "muted");
+		case "context_warning": {
+			const percent = Number.isFinite(event.percent) ? event.percent : 0;
+			const used = Number.isFinite(event.estimated_tokens) ? event.estimated_tokens : 0;
+			const limit = Number.isFinite(event.limit_tokens) ? event.limit_tokens : 0;
+			return addNotice(
+				state,
+				`上下文已用约 ${percent}%（${used}/${limit} tokens），可用交接继续`,
+				"warning",
+			);
+		}
 		case "turn_start":
 			if (mode !== "live") return state;
 			return {

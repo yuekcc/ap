@@ -23,10 +23,9 @@ ap [options]
 | `--model <id>` | 模型 id | 覆盖模型 |
 | `--max-steps <n>` | 正整数 | 单个 turn 的最大 step 数 |
 | `--max-tokens <n>` | 正整数 | 单次响应的 `max_tokens` |
-| `--context-window <n>` | 非负整数 | 覆盖上下文窗口；`0` 关闭预算和自动交接 |
+| `--context-window <n>` | 非负整数 | 覆盖上下文窗口；`0` 关闭预算和告警 |
 | `--handoff [提示词]` | 可选文本 | 生成交接文档并创建新会话 |
 | `--session-title` | — | 为已落盘的会话生成标题并写进 transcript |
-| `--no-handoff` | — | 关闭自动交接 |
 | `--output-format <fmt>` | `text`、`json`、`stream-json` | 输出格式，默认 `text` |
 | `--no-agents-md` | — | 不注入全局和项目 `AGENTS.md` |
 | `--no-skills` | — | 不扫描、不注入技能清单 |
@@ -41,7 +40,7 @@ ap [options]
 - `--` 和位置参数会被拒绝。
 - `-s` 与 `-c` 互斥。
 - `--fork-session` 必须与 `-s` 或 `-c` 连用。
-- `--handoff` 必须与 `-s`、`-c` 或 `--fork-session` 之一连用，与 `--print-system-prompt` 和 `--no-handoff` 互斥。源会话必须至少有一条用户消息。
+- `--handoff` 必须与 `-s`、`-c` 或 `--fork-session` 之一连用，与 `--print-system-prompt` 互斥。源会话必须至少有一条用户消息。
 - `--session-title` 必须与 `-s` 或 `-c` 连用，与 `--fork-session`、`--handoff`、`--print-system-prompt` 及三种提示词来源互斥。
 - `--max-steps` 和 `--max-tokens` 必须是正整数。`--context-window` 必须是非负整数。
 - 参数非法、缺值或冲突时退出 2。
@@ -62,10 +61,10 @@ ap [options]
 
 | 码 | 含义 |
 | --- | --- |
-| 0 | 正常结束，包括 `max_steps`、`max_tokens`、`handoff` |
+| 0 | 正常结束，包括 `max_steps`、`max_tokens`、手动交接 |
 | 1 | 内部错误 |
 | 2 | 用法、配置或恢复错误 |
-| 3 | 模型接口错误，或关闭交接后的上下文超限 |
+| 3 | 模型接口错误，或上下文超限 |
 | 4 | 工具基础设施故障 |
 | 130 | SIGINT 或 Ctrl+C |
 | 143 | SIGTERM |

@@ -150,12 +150,12 @@ context_build_budgeted :: proc(
 	out.tools_tokens = tools_tokens
 
 	base_raw := estimate_request_tokens(system_prompt, messages, tools_tokens)
-	// 唯一的决策阈值：估算达到 target 的 90% 才开始省略。省略自身把水位
-	// 压到 80%，避免每增长 1% 就重排一次 prompt。
+	// 估算达到 target 的 90% 才开始省略。省略自身把水位压到 80%，
+	// 避免每增长 1% 就重排一次 prompt；同一个阈值也用于写 context_warning。
 	raw := base_raw
 	if limit_tokens > 0 &&
 	   calibrate_tokens(base_raw, calibration_percent) * 100 >=
-		   limit_tokens * HANDOFF_TRIGGER_PERCENT {
+		   limit_tokens * CONTEXT_WARNING_PERCENT {
 		elided := elide_tool_results(
 			messages,
 			slots,

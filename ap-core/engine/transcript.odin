@@ -26,6 +26,7 @@ Turn_Start_Event :: protocol.Turn_Start_Event
 Turn_End_Event :: protocol.Turn_End_Event
 Turn_Context :: protocol.Turn_Context
 Step_Start_Event :: protocol.Step_Start_Event
+Context_Warning_Event :: protocol.Context_Warning_Event
 Message_Start_Event :: protocol.Message_Start_Event
 Content_Block :: protocol.Content_Block
 Message_End_Event :: protocol.Message_End_Event
@@ -55,6 +56,7 @@ EVENT_ERROR :: protocol.EVENT_ERROR
 EVENT_CANCEL :: protocol.EVENT_CANCEL
 EVENT_HANDOFF :: protocol.EVENT_HANDOFF
 EVENT_SESSION_TITLE :: protocol.EVENT_SESSION_TITLE
+EVENT_CONTEXT_WARNING :: protocol.EVENT_CONTEXT_WARNING
 
 STOP_REASON_STOP :: protocol.STOP_REASON_STOP
 STOP_REASON_TOOL_USE :: protocol.STOP_REASON_TOOL_USE
@@ -64,8 +66,6 @@ STOP_REASON_CANCELLED :: protocol.STOP_REASON_CANCELLED
 STOP_REASON_CONTEXT_TOO_LONG :: protocol.STOP_REASON_CONTEXT_TOO_LONG
 STOP_REASON_HANDOFF :: protocol.STOP_REASON_HANDOFF
 
-HANDOFF_REASON_BUDGET_EXHAUSTED :: protocol.HANDOFF_REASON_BUDGET_EXHAUSTED
-HANDOFF_REASON_CONTEXT_TOO_LONG :: protocol.HANDOFF_REASON_CONTEXT_TOO_LONG
 HANDOFF_REASON_MANUAL :: protocol.HANDOFF_REASON_MANUAL
 
 SESSION_END_EXIT :: protocol.SESSION_END_EXIT

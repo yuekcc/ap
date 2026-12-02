@@ -311,12 +311,9 @@ test_cli_handoff_conflicts :: proc(t: ^testing.T) {
 	_, err := parse_args([]string{"ap", "-s", "ses_1", "--handoff", "--print-system-prompt"})
 	testing.expect_value(t, err.code, Exit_Code.Usage)
 
-	_, err2 := parse_args([]string{"ap", "-s", "ses_1", "--handoff", "--no-handoff"})
-	testing.expect_value(t, err2.code, Exit_Code.Usage)
-
-	no_handoff, ok := parse_args([]string{"ap", "--print", "x", "--no-handoff"})
-	testing.expect_value(t, ok.code, Exit_Code.OK)
-	testing.expect(t, no_handoff.no_handoff)
+	// 自动交接已移除，--no-handoff 不再是合法参数。
+	_, removed := parse_args([]string{"ap", "--print", "x", "--no-handoff"})
+	testing.expect_value(t, removed.code, Exit_Code.Usage)
 }
 
 // --handoff 后跟旗标时不能把它当成提示词吃掉。

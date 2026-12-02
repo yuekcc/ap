@@ -13,8 +13,8 @@ import "core:os"
 // agent loop / provider / transcript 在 apcore；具体工具在 ap-cli/tools；
 // 技能发现与 system prompt 段落组装在这里。
 //
-// 交接（handoff）拆成两半：引擎产交接文本并写 handoff 事件，这里拿文本
-// 创建新 session、打印 session id、决定退出码。
+// 交接（handoff）是显式操作：引擎产交接文本并写 handoff 事件，这里拿文本
+// 创建新 session、打印 session id、决定退出码。引擎不自动交接。
 
 // stdout 是机器通道：写失败（管道关闭、磁盘满）必须是非零退出，不能照常返回 0。
 run :: proc(args: []string) -> int {
@@ -165,7 +165,6 @@ run_inner :: proc(args: []string) -> int {
 	session_opts := new_opts
 	session_opts.kind = kind
 	session_opts.source_session_id = source_id
-	session_opts.auto_handoff = !opts.no_handoff
 	if kind != .New {
 		// 恢复 / fork 使用冻结 prompt 与工具集；只把显式选项传下去以便 warning。
 		session_opts.agent_name = ""
@@ -297,44 +296,9 @@ run_inner :: proc(args: []string) -> int {
 		write_stdout(transmute([]byte)string("\n"))
 	}
 
-	// 自动交接：引擎已经把交接文档写进 handoff 事件，这里创建承载它的新 session。
-	var_handoff: Maybe(Final_Handoff)
-	if result.stop_reason == apcore.STOP_REASON_HANDOFF {
-		handoff, herr := open_handoff_session(
-			&env,
-			new_opts,
-			session.session_id,
-			result.handoff_content,
-		)
-		if !apcore.is_ok(herr) {
-			apcore.log_error("%s", herr.message)
-			delete(result.result_text)
-			delete(result.handoff_content)
-			return exit_code_for(herr.kind)
-		}
-		// 新 session 只承载交接文档，不跑 turn。仍然要写 session_end，
-		// 否则下次恢复会误判成异常退出。
-		write_handoff_start(&out, handoff)
-		handoff_end, close_err := apcore.session_close(
-			&handoff.session,
-			{reason = protocol.SESSION_END_EXIT},
-		)
-		if out.format == .Stream_Json && apcore.is_ok(close_err) {
-			write_stdout(transmute([]byte)handoff_end)
-			write_stdout(transmute([]byte)string("\n"))
-		}
-		var_handoff = Final_Handoff {
-			reason     = result.handoff_reason,
-			session_id = handoff.session.session_id,
-			content    = result.handoff_content,
-			usage      = result.handoff_usage,
-		}
-	}
-
-	output_final(&out, session.session_id, result, var_handoff)
+	output_final(&out, session.session_id, result)
 	// Loop_Result 的内容都是 engine 给调用方的独立副本。
 	delete(result.result_text)
-	delete(result.handoff_content)
 	exit_code := exit_code_for(result.error_kind)
 	if result.cancelled {
 		signal_code := signal_exit_code()
@@ -342,11 +306,7 @@ run_inner :: proc(args: []string) -> int {
 	}
 	// turn 结束后进程即退出；给出可直接复制的续聊命令。
 	if len(normalized) > 0 {
-		if value, ok := var_handoff.?; ok {
-			fmt.eprintf("\n---\n\nhandoff created session %s\n", value.session_id)
-		} else {
-			fmt.eprintf("\n---\n\ncontinue with -s %s\n", session.session_id)
-		}
+		fmt.eprintf("\n---\n\ncontinue with -s %s\n", session.session_id)
 	}
 	return exit_code
 }
@@ -532,7 +492,6 @@ run_manual_handoff :: proc(
 	}
 	output_final(out, opened.session.session_id, result, payload)
 	delete(result.result_text)
-	delete(result.handoff_content)
 	if len(normalized) > 0 {
 		fmt.eprintf("\n---\n\nhandoff created session %s\n", opened.session.session_id)
 	}
@@ -612,7 +571,6 @@ build_new_session_opts :: proc(
 		},
 	)
 	out.tools = selected
-	out.auto_handoff = !opts.no_handoff
 	return out, ok_error()
 }
 

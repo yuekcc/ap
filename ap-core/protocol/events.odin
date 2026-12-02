@@ -68,6 +68,17 @@ Step_Start_Event :: struct {
 	step: int,
 }
 
+// context_warning：估算达到告警水位时写一条，提醒调用方考虑手动交接。
+// 它只追加，不改写历史事件；投影时被忽略（它不是 message）。
+Context_Warning_Event :: struct {
+	using header: Event_Header,
+	turn:             int `json:"turn"`,
+	step:             int `json:"step"`,
+	estimated_tokens: int `json:"estimated_tokens"`,
+	limit_tokens:     int `json:"limit_tokens"`,
+	percent:          int `json:"percent"`,
+}
+
 Message_Start_Event :: struct {
 	using header: Event_Header,
 	message_id: string,
@@ -230,4 +241,8 @@ Stream_Event :: struct {
 
 	turn: int `json:"turn"`,
 	step: int `json:"step"`,
+
+	estimated_tokens: int `json:"estimated_tokens"`,
+	limit_tokens:     int `json:"limit_tokens"`,
+	percent:          int `json:"percent"`,
 }

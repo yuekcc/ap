@@ -21,15 +21,13 @@ DEFAULT_MAX_TOKENS :: engine.DEFAULT_MAX_TOKENS
 DEFAULT_CONTEXT_WINDOW_TOKENS :: engine.DEFAULT_CONTEXT_WINDOW_TOKENS
 DEFAULT_CONTEXT_RESERVE_PERCENT :: engine.DEFAULT_CONTEXT_RESERVE_PERCENT
 DEFAULT_HANDOFF_MAX_TOKENS :: engine.DEFAULT_HANDOFF_MAX_TOKENS
-HANDOFF_TRIGGER_PERCENT :: engine.HANDOFF_TRIGGER_PERCENT
+CONTEXT_WARNING_PERCENT :: engine.CONTEXT_WARNING_PERCENT
 CONTEXT_ELIDE_TARGET_PERCENT :: engine.CONTEXT_ELIDE_TARGET_PERCENT
 
 // wire 取值：宿主拼 session_end 或比较 stop_reason 时使用，避免自己抄字面量。
 STOP_REASON_CANCELLED :: engine.STOP_REASON_CANCELLED
 STOP_REASON_HANDOFF :: engine.STOP_REASON_HANDOFF
 
-HANDOFF_REASON_BUDGET_EXHAUSTED :: engine.HANDOFF_REASON_BUDGET_EXHAUSTED
-HANDOFF_REASON_CONTEXT_TOO_LONG :: engine.HANDOFF_REASON_CONTEXT_TOO_LONG
 HANDOFF_REASON_MANUAL :: engine.HANDOFF_REASON_MANUAL
 SESSION_END_EXIT :: engine.SESSION_END_EXIT
 SESSION_END_SIGNAL :: engine.SESSION_END_SIGNAL
@@ -118,8 +116,6 @@ Session_Options :: struct {
 	model:               string, // 空 = 用 Settings.model
 	max_steps:           int,    // 0 = 用 Settings.max_steps
 	max_tokens:          int,    // 0 = 用 Settings.max_tokens
-	// false 关闭自动交接（--no-handoff）；manual handoff 不受影响。
-	auto_handoff:        bool,
 
 	base_system_prompt: Maybe(string), // 空 = 用 SDK 内置 base
 	prompt_sections:    []string,      // 按顺序 append；空串跳过
@@ -195,7 +191,6 @@ session_request :: proc(env: ^Env, opts: Session_Options) -> Session_Request {
 		model = opts.model,
 		max_steps = opts.max_steps,
 		max_tokens = opts.max_tokens,
-		auto_handoff = opts.auto_handoff,
 		base_system_prompt = opts.base_system_prompt,
 		prompt_sections = opts.prompt_sections,
 		tools = opts.tools,

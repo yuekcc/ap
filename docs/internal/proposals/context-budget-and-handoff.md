@@ -1,5 +1,7 @@
 # 提案：上下文预算、工具结果省略与 handoff
 
+> 后续变更：自动交接已移除。引擎只写 `context_warning`，交接由用户显式 `--handoff` 触发。本文中关于自动触发、自动创建新 session 的章节是历史设计记录，当前行为见 [context-warning-and-manual-handoff.md](context-warning-and-manual-handoff.md)。
+
 状态：已实现。正文已并入 [context-management.md](../context-management.md)、[react-loop-and-session.md](../react-loop-and-session.md)、[cli-and-config.md](../cli-and-config.md)、[provider.md](../provider.md) 与 [errors-and-cancellation.md](../errors-and-cancellation.md)；本文件只保留决策理由与被否决的方案。代码入口：`ap-core/engine/budget.odin`、`ap-core/engine/handoff.odin`、`ap-core/engine/prompts/handoff.md`、`ap-cli/run.odin`。
 
 ## 目标

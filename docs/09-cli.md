@@ -43,7 +43,7 @@
 }
 ```
 
-字段没有值时写 `null`，不要用 0 冒充真实值。发生交接时 `handoff` 会带上新 session id、交接正文和这次调用的 usage。
+字段没有值时写 `null`，不要用 0 冒充真实值。发生手动交接（`--handoff`）时 `handoff` 会带上新 session id、交接正文和这次调用的 usage。
 
 ## stream-json
 
@@ -53,7 +53,8 @@
 - `message_update`：文本或工具参数的增量。
 - `tool_execution_start`、`tool_execution_update`、`tool_execution_end`：工具过程。
 - `turn_end`、`session_end`：本轮和会话结束。
-- 发生交接时，流里还有 `handoff` 事件、源会话的 `session_end`，以及新会话的 `session_start` 与 `session_end`。消费方靠新 `session_start` 的 id 跟上交接后的会话。
+- `context_warning`：估算达到可用水位的 90%，建议考虑手动交接。它不是失败。
+- 手动交接时，流里还有 `handoff` 事件、源会话的 `session_end`，以及新会话的 `session_start` 与 `session_end`。消费方靠新 `session_start` 的 id 跟上交接后的会话。
 - 生成标题时有一条 `session_title` 事件；`--session-title` 本身也会输出 `session_start`、`session_title`、`session_end` 三行。
 
 如果你不是在写前端或集成，用 `text` 或 `json` 就够了。事件字段属于程序接口，不是人读格式。
@@ -62,10 +63,10 @@
 
 | 码 | 含义 |
 | --- | --- |
-| 0 | 正常结束，包括 `max_steps`、`max_tokens`、`handoff` |
+| 0 | 正常结束，包括 `max_steps`、`max_tokens`、手动交接 |
 | 1 | 内部错误 |
 | 2 | 用法或配置错误 |
-| 3 | 模型接口错误，或关闭交接后的上下文超限 |
+| 3 | 模型接口错误，或上下文超限 |
 | 4 | 工具基础设施故障 |
 | 130 | Ctrl+C 或 SIGINT |
 | 143 | SIGTERM |

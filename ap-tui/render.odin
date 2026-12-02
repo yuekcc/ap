@@ -334,6 +334,16 @@ render_event :: proc(r: ^Renderer, ev: protocol.Stream_Event, mode: Event_Mode) 
 		tool_end(r, ev.ok, err, ev.duration_ms, ev.exit_code)
 	case protocol.EVENT_ERROR:
 		render_error(r, ev.scope, ev.message, ev.retryable)
+	case protocol.EVENT_CONTEXT_WARNING:
+		note(
+			r,
+			fmt.tprintf(
+				"[context] ~%d%% of budget (%d/%d tokens); use --handoff to continue",
+				ev.percent,
+				ev.estimated_tokens,
+				ev.limit_tokens,
+			),
+		)
 	case protocol.EVENT_CANCEL:
 		// 实时取消交给结束行统一收尾，不再单独占一行。历史重放没有结束行，
 		// 不打个标记就看不出这一轮是被取消的。

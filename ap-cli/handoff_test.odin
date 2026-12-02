@@ -104,18 +104,4 @@ test_cli_build_new_session_opts_precedence :: proc(t: ^testing.T) {
 	testing.expect_value(t, opts.model, "cli-model")
 	testing.expect_value(t, opts.max_steps, 2)
 	testing.expect_value(t, opts.max_tokens, 4096)
-	testing.expect(t, opts.auto_handoff)
-
-	// --no-handoff 只关自动交接，不影响 manual handoff。
-	no_handoff, ok := build_new_session_opts(
-		Options{no_handoff = true},
-		settings,
-		dir,
-		dir,
-		"",
-		&registry,
-	)
-	testing.expect_value(t, ok.code, Exit_Code.OK)
-	testing.expect(t, !no_handoff.auto_handoff)
-	testing.expect_value(t, no_handoff.model, "settings-model")
 }

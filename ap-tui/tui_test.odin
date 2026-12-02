@@ -420,6 +420,18 @@ test_turn_gap_before_prompt :: proc(t: ^testing.T) {
 	testing.expect_value(t, out, "agent done\n\n")
 }
 
+@(test)
+test_render_context_warning :: proc(t: ^testing.T) {
+	out := test_render_to_file(
+		t,
+		{
+			`{"type":"context_warning","turn":1,"step":2,"estimated_tokens":190000,"limit_tokens":208000,"percent":91}`,
+		},
+		.History,
+	)
+	testing.expect(t, strings.contains(out, "[context] ~91% of budget"))
+}
+
 // handoff 是正常结束，不是失败：turn_end 不写好也不会画成告警行。
 @(test)
 test_render_handoff_turn_end_is_silent :: proc(t: ^testing.T) {

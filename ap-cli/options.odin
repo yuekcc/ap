@@ -29,7 +29,6 @@ Options :: struct {
 	max_tokens:           Maybe(int),
 	context_window:       Maybe(int),
 	handoff:              Maybe(string),
-	no_handoff:           bool,
 	output_format:        Output_Format,
 	no_agents_md:         bool,
 	no_skills:            bool,
@@ -225,12 +224,6 @@ parse_args :: proc(args: []string) -> (Options, Error) {
 				opts.handoff = ""
 			}
 			i += 1
-		case "--no-handoff":
-			if has_inline {
-				return opts, make_error(.Usage, "%s does not take a value", name)
-			}
-			opts.no_handoff = true
-			i += 1
 		case "--output-format":
 			value, n, err := option_value(args, i, inline, has_inline, name)
 			if !is_ok(err) {
@@ -291,9 +284,6 @@ parse_args :: proc(args: []string) -> (Options, Error) {
 		if opts.print_system_prompt {
 			return opts, make_error(.Usage, "--handoff and --print-system-prompt are mutually exclusive")
 		}
-	}
-	if opts.handoff != nil && opts.no_handoff {
-		return opts, make_error(.Usage, "--handoff and --no-handoff are mutually exclusive")
 	}
 	if opts.session_title {
 		if opts.session_id == nil && !opts.continue_session {
