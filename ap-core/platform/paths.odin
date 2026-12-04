@@ -235,7 +235,19 @@ resolve_tool_path :: proc(cwd, path: string) -> (string, Error) {
 			}
 		}
 	}
-	return join_and_clean(cwd, path)
+	resolved, jerr := join_and_clean(cwd, path)
+	if !is_ok(jerr) {
+		return "", jerr
+	}
+	// 目标是已存在的符号链接（或 junction）时解析到真实路径。写文件的工具用
+	// 临时文件 + rename 落盘，不解析就会把链接本身替换成普通文件，真实文件
+	// 反而不更新。目标不存在时保持原样：那是“新建文件”。
+	if os.exists(resolved) {
+		if real, rerr := real_path(resolved); is_ok(rerr) && len(real) > 0 {
+			return normalize_slashes(real, context.allocator), ok_error()
+		}
+	}
+	return resolved, ok_error()
 }
 
 ensure_dir :: proc(dir: string) -> Error {

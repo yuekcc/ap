@@ -785,3 +785,42 @@ test_edit_file_accepts_legacy_input :: proc(t: ^testing.T) {
 	testing.expect(t, !replace_all.ok)
 	testing.expect(t, test_contains(replace_all.error, "replace_all"))
 }
+
+@(test)
+test_edit_file_follows_symlink_to_the_real_file :: proc(t: ^testing.T) {
+	// Windows 创建符号链接需要开发者模式或管理员权限；规则本身由
+	// resolve_tool_path（platform 包）实现，这里只在能建链接的平台验证端到端。
+	when ODIN_OS == .Windows {
+		return
+	}
+	tt := tool_test_context(t, "tool-edit-symlink")
+	defer test_cleanup(tt.dir)
+	real := fmt.tprintf("%s/dotfiles/bashrc", tt.dir)
+	link := fmt.tprintf("%s/bashrc", tt.dir)
+	test_write_file(real, "export A=1\n")
+	link_err := os.symlink(real, link)
+	testing.expect(t, link_err == nil)
+	if link_err != nil {
+		return
+	}
+
+	res := tool.tool_execute(
+		&tt.registry,
+		"edit_file",
+		json.Value(
+			json_obj(
+				test_json(
+					`{"file_path":%q,"edits":[{"oldText":"A=1","newText":"A=2"}]}`,
+					link,
+				),
+			),
+		),
+		&tt.ctx,
+	)
+	testing.expectf(t, res.ok, "edit failed: %s", res.error)
+	// 真实文件被更新，链接仍然是链接：rename 落在链接上会把 dotfiles 拆掉。
+	testing.expect_value(t, test_read_file(real), "export A=2\n")
+	target, read_err := os.read_link(link, context.allocator)
+	defer delete(target, context.allocator)
+	testing.expect(t, read_err == nil)
+}

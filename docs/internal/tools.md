@@ -148,10 +148,11 @@ import "../platform"
 1. 父目录不存在时自动创建。
 2. 内容原样写入，不做编码校验，也不转换换行符。
 3. 先写同目录临时文件 `.ap-tmp-<pid>-<nano>`，`fsync`，关闭，再 rename 覆盖。Windows 的 rename 会替换已有文件。
-4. 已有文件保留原权限位。新文件按默认权限创建。
-5. 不备份、不保留原文件。
-6. `content` 超过 `max_capture_bytes` 时返回 `ok:false`，不写文件。
-7. 返回 `Successfully wrote to <path>`。
+4. 目标是已存在的符号链接（或 Windows junction）时，`file_path` 先解析到链接指向的真实文件；写入不会把链接本身换成普通文件。目标不存在时按给定路径新建。
+5. 已有文件保留原权限位。新文件按默认权限创建。
+6. 不备份、不保留原文件。
+7. `content` 超过 `max_capture_bytes` 时返回 `ok:false`，不写文件。
+8. 返回 `Successfully wrote to <path>`。
 
 ## edit_file
 
@@ -176,7 +177,7 @@ import "../platform"
 8. 多条编辑的范围重叠时返回 `ok:false`，要求合并成一条。
 9. 替换结果与原文相同时返回 `ok:false`。
 10. 文件大于 `max_capture_bytes`、非 UTF-8 或目标是目录时返回 `ok:false`。
-11. 写入方式与 `write_file` 相同：同目录临时文件、`fsync`、rename。
+11. 写入方式与 `write_file` 相同：同目录临时文件、`fsync`、rename。`file_path` 先解析到已存在链接指向的真实文件。
 12. 返回 `Successfully replaced <N> block(s) in <path>.`。
 13. 兼容宽松输入：`edits` 可以是 JSON 字符串；旧式顶层 `old_string`/`new_string`（或 `oldText`/`newText`）视为单条编辑。`replace_all` 不再支持。
 
