@@ -13,7 +13,7 @@ ap 是一个用 [Odin](https://odin-lang.org/) 写的命令行 coding agent。�
 - **一次性 CLI 当内核。** 一条提示词进，一个 turn 出。参数、配置、输出格式和退出码保持稳定，脚本和其他前端都能复用。
 - **transcript 是唯一事实来源。** 对话事件只追加到 JSONL；恢复时只读 transcript，不重新执行工具，也不调用模型生成摘要。内存里的消息列表只是投影。
 - **全自动执行。** 没有审批弹窗、权限规则或沙箱。可追溯的记录、实时可见的工具输出和信号取消是仅有的止损手段，部署前要清楚这一点。
-- **工具保持最小。** 只有读文件和 bash 两个。写文件、改文件和 grep、glob、ls 一类能力都交给 bash，减少工具 schema 和模型的选择成本。
+- **工具保持最小。** 只提供读文件、写文件、编辑文件和 bash 四个。grep、glob、ls 一类能力交给 bash，减少工具 schema 和模型的选择成本。
 - **SDK 只保留机制。** agent loop、provider、transcript、context 和工具契约在 `ap-core`；具体工具、技能、`AGENTS.md`、agent 定义和 CLI 语义在 `ap-cli`。
 
 ## 快速开始
@@ -70,5 +70,5 @@ npm --prefix ap-web run build
 | [docs/internal/README.md](docs/internal/README.md) | 规格总览、决策、术语、文档地图 |
 | [docs/internal/architecture.md](docs/internal/architecture.md) | 模块边界、依赖方向、进程模型 |
 | [docs/internal/cli-and-config.md](docs/internal/cli-and-config.md) | 参数、配置、输出、存储 |
-| [docs/internal/tools.md](docs/internal/tools.md) | 两个工具与 blob |
+| [docs/internal/tools.md](docs/internal/tools.md) | 内置工具与 blob |
 | [docs/internal/magi.md](docs/internal/magi.md) | MAGI 决策契约 |

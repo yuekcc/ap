@@ -7,10 +7,11 @@ import "core:encoding/json"
 import "core:fmt"
 import "core:os"
 import "core:strings"
+import "core:time"
 import "core:unicode/utf8"
 
-// 参考 pi 的 read：按 offset/limit 分页，并在行数或字节超限时给出续读提示。
-// 写文件由 bash 完成，ap 不再提供专用写入工具。
+// 参考 pi 的 read/write/edit：read 按 offset/limit 分页并在行数或字节超限时给出续读提示，
+// write 原样落盘，edit 一次性匹配全部 edits 并保留 BOM 与换行风格。
 MAX_READ_LINES :: 2000
 READ_MAX_BYTES :: 50 * 1024
 IMAGE_SNIFF_BYTES :: 16
@@ -394,4 +395,71 @@ count_text_lines :: proc(text: string) -> int {
 		count += 1
 	}
 	return count
+}
+
+atomic_write_text :: proc(path, content: string) -> platform.Error {
+	data: []byte = transmute([]byte)content
+	dir := os.dir(path)
+	if len(dir) == 0 {
+		dir = "."
+	}
+	if !os.is_dir(dir) {
+		if mkerr := os.make_directory_all(dir); mkerr != nil {
+			return platform.errorf("cannot create parent directory %s: %v", dir, mkerr)
+		}
+	}
+	old_mode: os.Permissions
+	has_old := false
+	if info, serr := os.stat(path, context.allocator); serr == nil {
+		defer os.file_info_delete(info, context.allocator)
+		if info.type == .Directory {
+			return platform.errorf("path is a directory: %s", path)
+		}
+		old_mode = info.mode
+		has_old = true
+	}
+
+	tmp := fmt.tprintf("%s/.ap-tmp-%d-%d", dir, os.get_pid(), time.time_to_unix_nano(time.now()))
+	perm := os.Permissions_Default_File
+	file, ferr := os.open(tmp, {.Write, .Create, .Excl, .Trunc}, perm)
+	if ferr != nil {
+		return platform.errorf("cannot create temporary file in %s: %v", dir, ferr)
+	}
+	ok_write := platform.write_all(file, data)
+	sync_err := os.sync(file)
+	close_err := os.close(file)
+	if !ok_write || sync_err != nil || close_err != nil {
+		os.remove(tmp)
+		return platform.errorf("cannot write temporary file for %s", path)
+	}
+	if has_old {
+		os.change_mode(tmp, old_mode)
+	}
+	if rerr := os.rename(tmp, path); rerr != nil {
+		os.remove(tmp)
+		return platform.errorf("cannot replace %s: %v", path, rerr)
+	}
+	return platform.ok_error()
+}
+
+tool_write_file :: proc(args: json.Object, cfg: ^Tool_Config, ctx: ^tool.Tool_Context) -> tool.Tool_Result {
+	raw_path, perr := tool.tool_arg_string(args, "file_path")
+	if !platform.is_ok(perr) {
+		return arg_error(perr)
+	}
+	content, cerr := tool.tool_arg_string(args, "content")
+	if !platform.is_ok(cerr) {
+		return arg_error(cerr)
+	}
+	if len(content) > cfg.max_capture_bytes {
+		return tool.tool_fail(fmt.tprintf("content exceeds max_capture_bytes (%d)", cfg.max_capture_bytes))
+	}
+	resolved, rerr := platform.resolve_tool_path(ctx.cwd, raw_path)
+	if !platform.is_ok(rerr) {
+		return arg_error(rerr)
+	}
+	if werr := atomic_write_text(resolved, content); !platform.is_ok(werr) {
+		return arg_error(werr)
+	}
+	return tool.tool_ok(fmt.tprintf("Successfully wrote to %s", raw_path))
 }

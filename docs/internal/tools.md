@@ -1,6 +1,6 @@
 # 工具
 
-ap 只有两个工具：`read_file` 和 `bash`。写文件和改文件都用 `bash` 完成，没有专用写入工具。
+ap 只有四个工具：`read_file`、`write_file`、`edit_file` 和 `bash`。
 本文件定义它们的参数、结果结构、blob 规则、进程树行为和注册表。错误分类、重试与取消后的事件顺序见 [errors-and-cancellation.md](errors-and-cancellation.md)，事件字段见 [react-loop-and-session.md](react-loop-and-session.md)。
 
 ## 实现归属
@@ -9,7 +9,7 @@ ap 只有两个工具：`read_file` 和 `bash`。写文件和改文件都用 `ba
 | --- | --- |
 | `ap-core/tool` | `Tool`、`Tool_Context`、`Tool_Result`、`Registry`、参数助手、注册表过滤、`tool_execute` 与 blob 文本读取 |
 | `ap-core/engine` | 按 step 串行执行、取消检查、写 `tool_execution_start` 与 `tool_execution_end`、blob 阈值、`fatal` 终止 turn、进度回调 |
-| `ap-cli/tools` | 两个工具的实现、`Tool_Config` 与进程树 |
+| `ap-cli/tools` | 内置工具的实现、`Tool_Config` 与进程树 |
 
 SDK 不认识具体工具名或参数。`Tool.user` 是宿主的 `Tool_Config` 指针，SDK 只透传。
 
@@ -17,12 +17,12 @@ SDK 不认识具体工具名或参数。`Tool.user` 是宿主的 `Tool_Config` �
 
 1. 一个 step 内的多个 tool call 按响应顺序串行执行，不并发。
 2. 每次调用是无状态操作。不共享 cwd、环境变量或 shell 变量，`cd` 不跨调用生效。
-3. `read_file` 单次最多 2000 行或 50KB，`bash` 单次最多 2000 行。
+3. `read_file` 单次最多 2000 行或 50KB，`bash` 单次最多 2000 行。`write_file` 与 `edit_file` 没有行数上限。
 4. 单次结果超过 `blob_threshold_bytes` 时，完整内容写入 blob，transcript 只存预览和引用。blob 不改写模型已经拿到的结果，`bash` 的 2000 行分页发生在更早的工具层。
 5. 单次捕获超过 `max_capture_bytes` 时终止工具并返回 `ok:false`，不做静默截断。
 6. 工具失败只作为 tool result 交还模型。只有 `fatal=true` 的基础设施故障才终止 turn。
 7. 相对路径相对 ap 启动目录。绝对路径可用。`~` 与 `~/...` 展开为主目录。不展开其它环境变量。Windows 上 `/` 与 `\` 都接受，但不接受 MSYS 的 `/z/...`。
-8. `read_file` 的文本路径只接受 UTF-8；图片路径按格式识别并作为图片附件返回。`bash` 输出先做 UTF-8 清洗，非法字节替换为 `U+FFFD`。
+8. `read_file` 的文本路径与 `edit_file` 只接受 UTF-8；图片路径按格式识别并作为图片附件返回。`bash` 输出先做 UTF-8 清洗，非法字节替换为 `U+FFFD`。
 9. 没有沙箱、审批或根目录限制。`--add-dir` 不存在。
 10. agent 定义的 `tools:` 只决定注册给模型的工具，不是权限系统。只要 `bash` 还在白名单里，它仍拥有完整进程权限。
 
@@ -134,6 +134,59 @@ package engine
 import "../platform"
 ```
 
+## write_file
+
+写入完整文件内容。行为对齐 pi 的 `write`。
+
+| 参数 | 必填 | 说明 |
+| --- | --- | --- |
+| `file_path` | 是 | 文件路径 |
+| `content` | 是 | 完整文件内容 |
+
+行为：
+
+1. 父目录不存在时自动创建。
+2. 内容原样写入，不做编码校验，也不转换换行符。
+3. 先写同目录临时文件 `.ap-tmp-<pid>-<nano>`，`fsync`，关闭，再 rename 覆盖。Windows 的 rename 会替换已有文件。
+4. 已有文件保留原权限位。新文件按默认权限创建。
+5. 不备份、不保留原文件。
+6. `content` 超过 `max_capture_bytes` 时返回 `ok:false`，不写文件。
+7. 返回 `Successfully wrote to <path>`。
+
+## edit_file
+
+用 `edits` 里的精确文本替换编辑单个文件。行为对齐 pi 的 `edit`。
+
+| 参数 | 必填 | 说明 |
+| --- | --- | --- |
+| `file_path` | 是 | 文件路径 |
+| `edits` | 是 | 至少一条 `{oldText, newText}` |
+| `edits[].oldText` | 是 | 必须唯一、不重叠 |
+| `edits[].newText` | 是 | 这条编辑的替换文本 |
+
+行为：
+
+1. 所有 `oldText` 都按原文件匹配，不是按前一条的结果递增匹配。
+2. 精确匹配失败时做容错匹配：逐行去掉行尾空白，把弯引号、Unicode 破折号、特殊空格归一到 ASCII；全角 ASCII（`U+FF01..U+FF5E`）也归一。不做完整 NFKC。
+3. 容错匹配只重写被改动的行，其余行原样保留。
+4. 读入时去掉 BOM 再匹配，写回时按原文件恢复 BOM 与换行风格（`\r\n` 或 `\n`）。
+5. `oldText` 为空时返回 `ok:false`，错误为 `oldText must not be empty in <path>.`。
+6. `oldText` 匹配不到时返回 `ok:false`，不写文件。
+7. 同一 `oldText` 匹配到多处时返回 `ok:false`，给出匹配次数并要求补充上下文。
+8. 多条编辑的范围重叠时返回 `ok:false`，要求合并成一条。
+9. 替换结果与原文相同时返回 `ok:false`。
+10. 文件大于 `max_capture_bytes`、非 UTF-8 或目标是目录时返回 `ok:false`。
+11. 写入方式与 `write_file` 相同：同目录临时文件、`fsync`、rename。
+12. 返回 `Successfully replaced <N> block(s) in <path>.`。
+13. 兼容宽松输入：`edits` 可以是 JSON 字符串；旧式顶层 `old_string`/`new_string`（或 `oldText`/`newText`）视为单条编辑。`replace_all` 不再支持。
+
+### 与 pi 的有意差异
+
+- 图片不缩放、不转码，也不识别 BMP；开关沿用 `image_input` 与 `image_max_bytes`。
+- 容错匹配不做完整 NFKC，只覆盖全角 ASCII、弯引号、Unicode 破折号与特殊空格。
+- `edit_file` 不生成 diff/patch，结果只有一行状态文本；ap 的 tool result 没有 details 通道。
+- 写入仍走同目录临时文件 + `fsync` + rename，而不是直接覆盖。
+
 ## bash
 
 执行 `bash -c <command>`。所有平台统一使用 Bash。启动时按 `AP_BASH`、PATH、常见安装位置查找，找不到时退出 2。
@@ -189,7 +242,7 @@ Windows 上的 Bash 注意事项：
 
 ## 注册表与白名单
 
-1. `ap-cli` 用 `aptools.builtin_tools(&Tool_Config)` 构造两个工具，按 `read_file`、`bash` 的声明顺序显式传给 `apcore.env_open`。SDK 不使用全局可变注册表。
+1. `ap-cli` 用 `aptools.builtin_tools(&Tool_Config)` 构造四个工具，按 `read_file`、`write_file`、`edit_file`、`bash` 的声明顺序显式传给 `apcore.env_open`。SDK 不使用全局可变注册表。
 2. 注册时拒绝空工具名与重复工具名。
 3. 注册表在 session 生命周期内不可变。白名单规则在应用层：agent 定义的 `tools:` 优先，缺省时使用全部已注册工具。
 4. `tools:` 一旦出现就是显式白名单，即使值为空，也不会回退到全部工具。

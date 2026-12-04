@@ -372,6 +372,6 @@ hint: run ap from the directory where the session was created
 
 - [react-loop-and-session.md](react-loop-and-session.md)：turn/step、事件 schema、恢复与 fork 的写入细节。
 - [context-management.md](context-management.md)：system prompt 的组装与消息投影。
-- [tools.md](tools.md)：两个工具的参数、blob 与进程树。
+- [tools.md](tools.md)：内置工具的参数、blob 与进程树。
 - [skills.md](skills.md)：技能发现、`SKILL.md` 格式与 `--list-skills` 输出。
 - [integration.md](integration.md)：新前端如何拼命令行并消费三个输出流。

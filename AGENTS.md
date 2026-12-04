@@ -49,7 +49,7 @@ odin test ap-tray -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=fal
 | --- | --- | --- |
 | `cmd/ap`、`cmd/ap-tui`、`cmd/ap-web`、`cmd/ap-tray`、`cmd/magi-cli` | 只放 `main`，调用对应库的 `run` | 不承载业务逻辑 |
 | `ap-cli`（`apcli`） | CLI adapter 与组装根：argv、环境变量、`settings.json`、agent、技能、prompt、输出、退出码、信号 | 不直接 import `ap-core/engine` |
-| `ap-cli/tools`（`aptools`） | 两个工具的实现、工具配置与进程树 | 不 import `apcore`、`engine` |
+| `ap-cli/tools`（`aptools`） | 内置工具的实现、工具配置与进程树 | 不 import `apcore`、`engine` |
 | `ap-cli/skills`（`apskills`） | 技能发现、frontmatter、提示词块 | 不 import `apcore`、`engine`、`aptools` |
 | `ap-core`（`apcore`） | SDK 门面，接收显式 `Config` | 不读 argv/env/`settings.json`、不写 stdout、不装信号、不 `os.exit` |
 | `ap-core/engine` | loop、provider、context、transcript、session | 不 import `apcore`、`ap-cli`、前端 |

@@ -107,7 +107,7 @@ cmd/magi-cli ──► magi ──► apcore ──► engine
 | [react-loop-and-session.md](react-loop-and-session.md) | turn/step、事件 schema、恢复与 fork | 规格 |
 | [context-management.md](context-management.md) | system prompt、记忆、消息投影 | 规格 |
 | [provider.md](provider.md) | OpenAI 适配、SSE、usage、错误映射 | 规格 |
-| [tools.md](tools.md) | 两个工具的参数、结果、blob 与进程边界 | 规格 |
+| [tools.md](tools.md) | 内置工具的参数、结果、blob 与进程边界 | 规格 |
 | [skills.md](skills.md) | 技能发现、`SKILL.md` 格式、提示词注入 | 规格 |
 | [tui.md](tui.md) | `ap-tui` 的进程模型、渲染、输入与命令 | 规格 |
 | [lineedit.md](lineedit.md) | 独立行编辑器：decoder、editor、layout、render、history、transport | 规格 |
