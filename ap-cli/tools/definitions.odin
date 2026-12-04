@@ -5,7 +5,6 @@ import tool "../../ap-core/tool"
 
 import "core:encoding/json"
 import "core:fmt"
-import "core:strings"
 
 // 工具说明是模型可见的提示词，用英文并符合 ASD-STE100。
 Tool_Info :: struct {
@@ -97,24 +96,6 @@ builtin_tool_names :: proc() -> []string {
 		names[i] = info.name
 	}
 	return names
-}
-
-// 工具简表；供宿主展示，输出格式与旧 SDK 一致。
-tools_brief :: proc(tool_names: []string) -> string {
-	b := strings.builder_make()
-	index := 0
-	for name in tool_names {
-		info, found := tool_info_by_name(name)
-		if !found {
-			continue
-		}
-		index += 1
-		fmt.sbprintf(&b, "%d. %s: %s\n", index, info.name, info.description)
-	}
-	if index == 0 {
-		return "No tool found\n"
-	}
-	return strings.to_string(b)
 }
 
 arg_error :: proc(err: platform.Error) -> tool.Tool_Result {

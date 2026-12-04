@@ -19,7 +19,6 @@ session_file :: platform.session_file
 blob_file :: platform.blob_file
 blob_read :: platform.blob_read
 session_ids :: platform.session_ids
-session_is_root :: platform.session_is_root
 find_latest_root_session :: platform.find_latest_root_session
 read_transcript :: platform.read_transcript
 

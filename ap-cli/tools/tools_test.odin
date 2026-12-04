@@ -502,23 +502,6 @@ test_run_child_rejects_nonpositive_timeout :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_tools_brief_order_and_empty :: proc(t: ^testing.T) {
-	names := builtin_tool_names()
-	text := tools_brief(names)
-	testing.expect(t, test_contains(text, "1. read_file:"))
-	testing.expect(t, test_contains(text, "2. write_file:"))
-	testing.expect(t, test_contains(text, "3. edit_file:"))
-	testing.expect(t, test_contains(text, "4. bash:"))
-	read_pos := strings.index(text, "1. read_file:")
-	bash_pos := strings.index(text, "4. bash:")
-	testing.expect(t, read_pos < bash_pos)
-
-	testing.expect_value(t, tools_brief([]string{}), "No tool found\n")
-	info, _ := tool_info_by_name("bash")
-	testing.expect_value(t, tools_brief([]string{"bash"}), fmt.tprintf("1. bash: %s\n", info.description))
-}
-
-@(test)
 test_write_file_keeps_content :: proc(t: ^testing.T) {
 	tt := tool_test_context(t, "tool-write")
 	defer test_cleanup(tt.dir)

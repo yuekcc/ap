@@ -274,15 +274,6 @@ project_messages :: proc(project: Project, events: []Event) -> ([]Chat_Message, 
 	return messages, err
 }
 
-project_messages_in :: proc(
-	project: Project,
-	events: []Event,
-	allocator: runtime.Allocator,
-) -> ([]Chat_Message, Error) {
-	messages, _, err := project_messages_with_slots_in(project, events, allocator)
-	return messages, err
-}
-
 // 投影的同时记下每条 tool 消息的来源信息，供省略决策使用。
 // 候选遍历走 messages 顺序，不用 map 迭代顺序，结果因此可复现。
 project_messages_with_slots_in :: proc(
