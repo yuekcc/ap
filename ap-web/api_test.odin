@@ -584,6 +584,45 @@ history_event :: proc(events: []json.Value, typ: string) -> (json.Object, bool) 
 }
 
 @(test)
+test_api_history_reports_a_corrupt_middle_line :: proc(t: ^testing.T) {
+	dir := test_temp_dir("api-history-corrupt")
+	defer os.remove_all(dir)
+
+	app: App
+	api_fixture_setup(t, &app, dir)
+	defer sse_hub_destroy(&app.hub)
+	defer runner_shutdown(&app)
+
+	transcript := strings.concatenate(
+		{
+			`{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_c"}`,
+			"\n",
+			`{"v":1,"seq":1,"ts":2,`,
+			"\n",
+			`{"v":1,"seq":2,"ts":3,"type":"user_message","content":"hi"}`,
+			"\n",
+		},
+	)
+	test_write_file(client.session_file(app.project, "ses_c"), transcript)
+
+	response := api_call(&app, .Get, "/api/history", "session_id=ses_c")
+	testing.expect_value(t, response.status, 500)
+	testing.expect(t, strings.contains(api_response_text(&response), "transcript_corrupt"))
+
+	// 崩溃留下的半行是最后一行时仍然可读：丢掉它，其余照常返回。
+	partial := strings.concatenate(
+		{
+			`{"v":1,"seq":0,"ts":1,"type":"session_start","session_id":"ses_p"}`,
+			"\n",
+			`{"v":1,"seq":1,"ts":2,"type":"user_mess`,
+		},
+	)
+	test_write_file(client.session_file(app.project, "ses_p"), partial)
+	partial_response := api_call(&app, .Get, "/api/history", "session_id=ses_p")
+	testing.expect_value(t, partial_response.status, 200)
+}
+
+@(test)
 test_api_turn_validation_and_single_flight :: proc(t: ^testing.T) {
 	dir := test_temp_dir("api-turn")
 	defer os.remove_all(dir)

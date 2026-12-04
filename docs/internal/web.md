@@ -99,7 +99,7 @@
 - `POST /api/session/new`：无效 `cwd` 返回 400 `invalid_cwd`。
 - `GET /api/sessions`：无效 `cwd` 返回 400 `invalid_cwd`。
 - `POST /api/session/resume`：缺 `session_id` 返回 400 `invalid_request`。
-- `GET /api/history`：缺 `session_id` 返回 400 `invalid_request`，transcript 不存在返回 404 `session_not_found`。
+- `GET /api/history`：缺 `session_id` 返回 400 `invalid_request`，transcript 不存在返回 404 `session_not_found`，`session_id` 含路径分隔符返回 404，中间行损坏返回 500 `transcript_corrupt`（只有最后一行允许是崩溃留下的半行）。
 - `GET /api/events`：订阅失败返回 500 `internal_error`。
 
 `POST /api/turn` 按下面的状态码返回错误。

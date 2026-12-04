@@ -671,16 +671,53 @@ api_history :: proc(user: rawptr, request: ^Http_Request, response: ^Http_Respon
 
 	// 第一遍只挑行，不做 JSON 解析：超出 limit 的旧事件根本不应消耗
 	// blob 读取和解析预算。行本身是 data 的切片，不复制内容。
-	lines := make([dynamic]string, 0, 64, context.temp_allocator)
+	// 先记下最后一个非空行在 data 里的起点：只有它允许是崩溃留下的半行。
 	it := client.Line_Iterator{data = string(data)}
-	truncated := false
+	last_nonempty := -1
+	previous := 0
 	for {
 		line, more := client.next_line(&it)
 		if !more {
 			break
 		}
+		if len(strings.trim_space(line)) > 0 {
+			last_nonempty = previous
+		}
+		previous = it.pos
+	}
+
+	lines := make([dynamic]string, 0, 64, context.temp_allocator)
+	truncated := false
+	it = client.Line_Iterator{data = string(data)}
+	previous = 0
+	line_number := 0
+	for {
+		line, more := client.next_line(&it)
+		if !more {
+			break
+		}
+		start := previous
+		previous = it.pos
+		if len(strings.trim_space(line)) == 0 {
+			continue
+		}
+		line_number += 1
 		ev, parsed := protocol.parse_stream_event(line)
-		if !parsed || ev.seq <= since_seq {
+		if !parsed {
+			// 中间的损坏与引擎的恢复规则一致，必须报错，
+			// 不能静默显示一份残缺的对话。
+			if start == last_nonempty {
+				continue
+			}
+			api_error(
+				response,
+				500,
+				"transcript_corrupt",
+				fmt.tprintf("session %s is corrupt at line %d", session_id, line_number),
+			)
+			return
+		}
+		if ev.seq <= since_seq {
 			continue
 		}
 		append(&lines, line)
