@@ -22,7 +22,7 @@
 
 - P0-1：web 每请求一个 arena；`turn_run` 自带 arena 并恢复调用方的 `context.temp_allocator`。见 [web.md](web.md)「请求级内存所有权」。
 - P0-2：`Retry-After` 钳到 16 秒上限，退避按 100ms 分片检查取消；新增 `loop_test` 回归。
-- P0-3：`run_child` 拒绝非正超时；`task` 使用新配置 `task_timeout_ms`（默认 30 分钟）。
+- P0-3：`run_child` 拒绝非正超时；所有调用点都给出明确的墙钟上限（`tool_timeout_ms`，默认 120 秒）。`task` 工具与 `task_timeout_ms` 已随工具集合缩减一起删除，不再存在于代码或配置中。
 - P0-4：`release_job` 只关闭注册表里的句柄；仍有后台进程时保留登记，`cleanup_jobs` 后拒绝新登记，避免句柄值复用导致的二次关闭。
 - P0-5：`ap-tui` 安装 SIGINT/SIGTERM（Windows 为 Ctrl+C/Break），Ctrl+C 取消当前 turn；`run` 退出时 `cleanup_jobs`；Job 设置 `KILL_ON_JOB_CLOSE`。
 - P0-6 / P1-10：`loop_finish_turn` / `loop_try_write_turn_end` 统一收尾；可报告路径的 `turn_end` 写失败变成 `fatal_error`，取消路径记日志；所有退出点都填 `usage` 与 `session_usage`。
@@ -56,11 +56,11 @@
 - 问题：`delay` 先钳到 16000ms，随后 `if retry_ms > 0 { delay = retry_ms }` 直接覆盖；`l.sleep_fn(delay)` 默认是 `time.sleep`。服务端回 `Retry-After: 3600` 就让 turn 静默假死一小时，取消键无效，同时违反「取消必须及时」与「不可信输入必须有硬上限」。
 - 建议：`delay = min(delay, RETRY_DELAY_MS_MAX)`；把 `sleep_fn` 换成按 100ms 分片的 `loop_sleep_cancellable`，每片检查 `cancel_token_cancelled`，命中后走既有 cancelled 分支。补回归测试：假 provider 返回 `Retry-After: 3600`，取消令牌在 100ms 内置位，断言 turn 在 1s 内返回且 `stop_reason == cancelled`。
 
-### P0-3 `task` 子代理没有墙钟上限
+### P0-3 `run_child` 接受非正超时（已修复；`task` 工具已删除）
 
-- 位置：`ap-cli/tools/tool_task.odin:261`、`ap-cli/tools/process.odin:233/258`
-- 问题：`task` 传 `timeout_ms = 0`，而 `run_child` 的超时判断是 `opts.timeout_ms > 0 && ...`，0 等价于无限。主循环唯一出口是子进程退出、取消或输出超限，子代理卡住时整个 turn 静默挂死。
-- 建议：`run_child` 对 `timeout_ms <= 0` 直接返回错误（0 不再表示“无界”）；`task` 的墙钟上限从 settings 读（如 `task_timeout_ms`，默认 30 分钟），超时按工具失败返回。新参数要同步 `settings.example.json`、[tools.md](tools.md)、[cli-and-config.md](cli-and-config.md)。
+- 位置：`ap-cli/tools/process.odin:run_child`
+- 问题：旧调用点把 `timeout_ms = 0` 当“无界”，子进程卡住时 turn 静默挂死。
+- 处理：`run_child` 对 `timeout_ms <= 0` 直接返回错误，`bash` 的上限取 `tool_timeout_ms`（不超过 10 分钟的硬上限）。曾经提出过的 `task` 工具与 `task_timeout_ms` 配置随工具集合缩减一并删除；本条保留仅为记录当时的结论。
 
 ### P0-4 `release_job` 会二次 `CloseHandle`
 
