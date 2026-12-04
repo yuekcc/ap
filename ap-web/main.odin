@@ -235,6 +235,12 @@ App :: struct {
 // 其余走静态资源。
 app_handle_request :: proc(user: rawptr, request: ^Http_Request, response: ^Http_Response) {
 	app := (^App)(user)
+	// 默认只监听回环地址，但浏览器允许任何网页向 127.0.0.1 发简单请求，
+	// 而这个后端启动的 agent 能执行 shell。跨站请求必须在路由前拒绝。
+	if !app_request_allowed(app, request) {
+		api_error(response, 403, "forbidden", "request rejected: cross-origin or non-loopback host")
+		return
+	}
 	if router_dispatch(&ROUTES, user, request, response) {
 		return
 	}
@@ -293,6 +299,59 @@ is_loopback_host :: proc(host: string) -> bool {
 		return addr6 == net.IP6_Address{0, 0, 0, 0, 0, 0, 0, 1}
 	}
 	return false
+}
+
+// 把 "127.0.0.1:8417" / "[::1]:8417" / "::1" 去成主机名。
+host_without_port :: proc(host: string) -> string {
+	text := strings.trim_space(host)
+	if len(text) > 0 && text[0] == '[' {
+		if end := strings.index_byte(text, ']'); end > 0 {
+			return text[1:end]
+		}
+	}
+	// 裸 IPv6 没有端口，不能按最后一个冒号切。
+	if strings.count(text, ":") > 1 {
+		return text
+	}
+	if colon := strings.last_index_byte(text, ':'); colon >= 0 {
+		return text[:colon]
+	}
+	return text
+}
+
+// Origin 形如 "http://127.0.0.1:8417"；沙箱 iframe 与 data: URL 会发 "null"。
+origin_host_is_local :: proc(origin: string) -> bool {
+	sep := strings.index(origin, "://")
+	if sep < 0 {
+		return false
+	}
+	rest := origin[sep + 3:]
+	if slash := strings.index_byte(rest, '/'); slash >= 0 {
+		rest = rest[:slash]
+	}
+	return is_loopback_host(host_without_port(rest))
+}
+
+// 回环监听模式下只接受回环的 Host，以及回环或缺失的 Origin：
+// - 没有 Origin 的非浏览器客户端（curl、脚本、测试）不受影响；
+// - 挡住任意网页的跨站 POST（Origin 不匹配）；
+// - 用 Host 挡住 DNS rebinding（evil.com 解析到 127.0.0.1 时 Host 仍是 evil.com）。
+// 显式监听非回环地址时没有同源边界可言，启动日志已经警告，这里不再拦。
+app_request_allowed :: proc(app: ^App, request: ^Http_Request) -> bool {
+	if app.options.host_explicit && !is_loopback_host(app.options.host) {
+		return true
+	}
+	if origin, has := header_value(request.headers, "origin"); has && len(origin) > 0 {
+		if !origin_host_is_local(origin) {
+			return false
+		}
+	}
+	if host, has := header_value(request.headers, "host"); has && len(host) > 0 {
+		if !is_loopback_host(host_without_port(host)) {
+			return false
+		}
+	}
+	return true
 }
 
 print_security_warning :: proc(host: string) {

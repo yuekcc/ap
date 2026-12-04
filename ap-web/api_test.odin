@@ -840,3 +840,50 @@ test_api_events_streams_hub_frames :: proc(t: ^testing.T) {
 	testing.expect(t, strings.contains(out, "data: {\"type\":\"message_update\"}\n"))
 	testing.expect(t, strings.has_suffix(out, "0\r\n\r\n"))
 }
+
+// 浏览器允许任何网页向 127.0.0.1 发简单请求；后端会在本机跑 shell。
+@(test)
+test_app_rejects_cross_origin_requests :: proc(t: ^testing.T) {
+	dir := test_temp_dir("api-origin")
+	defer os.remove_all(dir)
+
+	app: App
+	api_fixture_setup(t, &app, dir)
+	defer sse_hub_destroy(&app.hub)
+	defer runner_shutdown(&app)
+
+	Case :: struct {
+		name:   string,
+		origin: string,
+		host:   string,
+		status: int,
+	}
+	cases := []Case{
+		{"evil origin", "http://evil.example", "127.0.0.1:8417", 403},
+		{"null origin", "null", "127.0.0.1:8417", 403},
+		{"rebound host", "", "evil.example:8417", 403},
+		{"same origin", "http://127.0.0.1:8417", "127.0.0.1:8417", 200},
+		{"localhost origin", "http://localhost:8417", "localhost:8417", 200},
+		{"no headers", "", "", 200},
+	}
+	for c in cases {
+		headers := make([dynamic]Http_Header, 0, 2, context.temp_allocator)
+		if len(c.origin) > 0 {
+			append(&headers, Http_Header{name = "Origin", value = c.origin})
+		}
+		if len(c.host) > 0 {
+			append(&headers, Http_Header{name = "Host", value = c.host})
+		}
+		request := Http_Request {
+			method  = .Get,
+			path    = "/api/cwd",
+			headers = headers[:],
+		}
+		response := Http_Response {
+			status  = 200,
+			headers = make([dynamic]Http_Header, 0, 4, context.temp_allocator),
+		}
+		app_handle_request(rawptr(&app), &request, &response)
+		testing.expectf(t, response.status == c.status, "%s: got %d", c.name, response.status)
+	}
+}

@@ -332,7 +332,7 @@ ap-web ──► ap-core/client ──► ap-core/platform、ap-core/protocol �
 
 1. 默认只监听 `127.0.0.1`。显式监听非回环地址时，启动日志打印警告。agent 可以执行任意 `bash` 命令。
 2. 没有鉴权。能访问端口的人就能使用 shell。默认回环是主要边界。
-3. 不做 CORS 放开。同源部署，`Origin` 校验留给 phase 2。
+3. 没有 CORS 放开。回环监听时，带 `Origin` 但主机不是回环地址的请求、以及 `Host` 不是回环地址的请求一律返回 403。这样任意网页的跨站 `POST` 无法驱动 agent，DNS rebinding 也会因为 `Host` 仍是外部域名而被拒。没有 `Origin`/`Host` 的非浏览器客户端（curl、脚本、测试）不受影响。显式监听非回环地址时不做该检查，跨站保护交给外部反向代理。
 4. 静态资源来自编译期内置表或 `--web-root` 目录。磁盘模式解析路径和符号链接后必须仍在 root 内。
 5. 请求体上限 2 MiB。`POST /api/turn` 的 prompt 上限 1 MiB。
 6. 转发给 `ap` 的参数全部来自服务端白名单映射，不拼接 shell。
