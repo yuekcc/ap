@@ -12,14 +12,12 @@ Child_Process :: struct {
 	job:        platform.Job_Handle,
 	stdout:     ^os.File,
 	stderr:     ^os.File,
-	stdin_temp: string,
 }
 
 Run_Options :: struct {
 	command:           []string,
 	cwd:               string,
 	env:               []string,
-	stdin_data:        []byte,
 	timeout_ms:        int,
 	max_capture_bytes: int,
 	cancel:            ^platform.Cancel_Token,
@@ -85,54 +83,13 @@ spawn_child :: proc(
 	command: []string,
 	cwd: string,
 	env: []string,
-	stdin_data: []byte,
 ) -> (Child_Process, platform.Error) {
 	child: Child_Process
-	stdin_file: ^os.File
-	stdin_temp := ""
 	stdout_r, stdout_w: ^os.File
 	stderr_r, stderr_w: ^os.File
 
-	if stdin_data != nil {
-		// 只落平台临时目录：回落到 cwd 会把提示词明文写进正在被 agent 编辑的
-		// 仓库，而且文件名可预测。
-		base := os.get_env("TEMP", context.allocator)
-		if len(base) == 0 {
-			base = os.get_env("TMPDIR", context.allocator)
-		}
-		defer delete(base, context.allocator)
-		if len(base) == 0 {
-			return child, platform.errorf(
-				"cannot determine temporary directory for stdin; set TEMP or TMPDIR",
-			)
-		}
-		stdin_temp = fmt.tprintf("%s/.ap-stdin-%d-%d", base, os.get_pid(), time.time_to_unix_nano(time.now()))
-		// .Excl：同名文件已存在时直接失败，不能静默截断别人的文件。
-		file, ferr := os.open(stdin_temp, {.Read, .Write, .Create, .Excl})
-		if ferr != nil {
-			return child, platform.errorf("cannot create temporary stdin file: %v", ferr)
-		}
-		if !platform.write_all(file, stdin_data) {
-			os.close(file)
-			os.remove(stdin_temp)
-			stdin_temp = ""
-			return child, platform.errorf("cannot write temporary stdin file")
-		}
-		os.close(file)
-		// 子进程需要可继承的只读句柄。
-		stdin_file, ferr = os.open(stdin_temp, {.Read, .Inheritable})
-		if ferr != nil {
-			os.remove(stdin_temp)
-			stdin_temp = ""
-			return child, platform.errorf("cannot open temporary stdin file: %v", ferr)
-		}
-	}
 	r1, w1, e1 := os.pipe()
 	if e1 != nil {
-		if stdin_file != nil {
-			os.close(stdin_file)
-			os.remove(stdin_temp)
-		}
 		return child, platform.errorf("cannot create stdout pipe: %v", e1)
 	}
 	stdout_r, stdout_w = r1, w1
@@ -140,10 +97,6 @@ spawn_child :: proc(
 	if e2 != nil {
 		os.close(stdout_r)
 		os.close(stdout_w)
-		if stdin_file != nil {
-			os.close(stdin_file)
-			os.remove(stdin_temp)
-		}
 		return child, platform.errorf("cannot create stderr pipe: %v", e2)
 	}
 	stderr_r, stderr_w = r2, w2
@@ -152,7 +105,6 @@ spawn_child :: proc(
 		working_dir = cwd,
 		command = command,
 		env = env,
-		stdin = stdin_file,
 		stdout = stdout_w,
 		stderr = stderr_w,
 	}
@@ -162,16 +114,9 @@ spawn_child :: proc(
 		os.close(stdout_w)
 		os.close(stderr_r)
 		os.close(stderr_w)
-		if stdin_file != nil {
-			os.close(stdin_file)
-			os.remove(stdin_temp)
-		}
 		return child, platform.errorf("cannot spawn process: %v", perr)
 	}
 
-	if stdin_file != nil {
-		os.close(stdin_file)
-	}
 	os.close(stdout_w)
 	os.close(stderr_w)
 
@@ -180,7 +125,6 @@ spawn_child :: proc(
 		job     = platform.attach_job(process),
 		stdout  = stdout_r,
 		stderr  = stderr_r,
-		stdin_temp = stdin_temp,
 	}
 	return child, platform.ok_error()
 }
@@ -215,7 +159,7 @@ run_child :: proc(opts: Run_Options) -> Run_Result {
 		result.error = "run_child requires a positive timeout_ms"
 		return result
 	}
-	child, serr := spawn_child(opts.command, opts.cwd, opts.env, opts.stdin_data)
+	child, serr := spawn_child(opts.command, opts.cwd, opts.env)
 	if !platform.is_ok(serr) {
 		result.error = serr.message
 		return result
@@ -360,9 +304,5 @@ close_child_pipes :: proc(child: ^Child_Process) {
 	if child.stderr != nil {
 		os.close(child.stderr)
 		child.stderr = nil
-	}
-	if len(child.stdin_temp) > 0 {
-		os.remove(child.stdin_temp)
-		child.stdin_temp = ""
 	}
 }
