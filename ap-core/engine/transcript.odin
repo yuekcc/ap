@@ -163,30 +163,59 @@ new_transcript_store :: proc(project: Project, session_id: string, settings: ^Se
 }
 
 trim_incomplete_last_line :: proc(path: string) -> Error {
-	data, derr := os.read_entire_file_from_path(path, context.allocator)
-	if derr != nil || len(data) == 0 {
-		return ok_error()
-	}
-	if data[len(data) - 1] == '\n' {
-		return ok_error()
-	}
-	idx := strings.last_index_byte(string(data), '\n')
-	keep := 0
-	if idx >= 0 {
-		keep = idx + 1
-	}
 	file, ferr := os.open(path, {.Read, .Write})
 	if ferr != nil {
 		return make_error(.Usage, "cannot repair transcript %s: %v", path, ferr)
 	}
 	defer os.close(file)
-	if terr := os.truncate(file, i64(keep)); terr != nil {
+	size, serr := os.file_size(file)
+	if serr != nil || size <= 0 {
+		return ok_error()
+	}
+	last: [1]byte
+	if n, rerr := os.read_at(file, last[:], size - 1); rerr != nil || n != 1 {
+		return make_error(.Usage, "cannot repair transcript %s: %v", path, rerr)
+	}
+	if last[0] == '\n' {
+		return ok_error()
+	}
+	// 从尾部向前找最后一个 '\n'；整份 transcript 可能很大，不能为了看最后一个
+	// 字节把它全部读进内存。
+	TAIL_CHUNK :: 64 * 1024
+	buf := make([]byte, min(i64(TAIL_CHUNK), size))
+	defer delete(buf)
+	end := size - 1
+	keep := i64(0)
+	found := false
+	for end > 0 {
+		start := max(i64(0), end - i64(len(buf)))
+		span := int(end - start)
+		if n, rerr := os.read_at(file, buf[:span], start); rerr != nil || n != span {
+			return make_error(.Usage, "cannot repair transcript %s: %v", path, rerr)
+		}
+		if idx := strings.last_index_byte(string(buf[:span]), '\n'); idx >= 0 {
+			keep = start + i64(idx) + 1
+			found = true
+			break
+		}
+		end = start
+	}
+	// 只有一个不完整行、没有任何换行：整个文件都不是完整事件。
+	if !found {
+		keep = 0
+	}
+	if terr := os.truncate(file, keep); terr != nil {
 		return make_error(.Usage, "cannot repair transcript %s: %v", path, terr)
 	}
 	return ok_error()
 }
 
-resume_transcript_store :: proc(project: Project, session_id: string, settings: ^Settings) -> (Transcript_Store, Error) {
+resume_transcript_store :: proc(
+	project: Project,
+	session_id: string,
+	settings: ^Settings,
+	next_seq: int,
+) -> (Transcript_Store, Error) {
 	store := transcript_store(project, session_id, settings)
 	if !os.exists(store.path) {
 		return store, make_error(
@@ -202,15 +231,8 @@ resume_transcript_store :: proc(project: Project, session_id: string, settings: 
 	if terr := trim_incomplete_last_line(store.path); !is_ok(terr) {
 		return store, terr
 	}
-	events, rerr := transcript_read_all(project, session_id)
-	if !is_ok(rerr) {
-		return store, rerr
-	}
-	for ev in events {
-		if ev.seq + 1 > store.next_seq {
-			store.next_seq = ev.seq + 1
-		}
-	}
+	// 事件与下一个 seq 已由 resolve_session 解析，这里不再重读整份 transcript。
+	store.next_seq = next_seq
 	if err := open_transcript(&store, true); !is_ok(err) {
 		return store, err
 	}
@@ -471,17 +493,14 @@ fork_transcript :: proc(
 	project: Project,
 	source_id, new_id: string,
 	settings: ^Settings,
+	next_seq: int,
 ) -> (Transcript_Store, Error) {
 	source_path := platform.session_file(project, source_id)
 	source, serr := os.read_entire_file_from_path(source_path, context.allocator)
 	if serr != nil {
 		return {}, make_error(.Usage, "cannot read source transcript %s: %v", source_path, serr)
 	}
-	// 先完整校验源文件，避免复制损坏的 transcript。
-	events, verr := transcript_read_all(project, source_id)
-	if !is_ok(verr) {
-		return {}, verr
-	}
+	// 源文件已在 resolve_session 完整校验过；这里不再重读一遍。
 	// 只复制完整事件行；崩溃留下的半行不能进入 fork。
 	copy_len := len(source)
 	if copy_len > 0 && source[copy_len - 1] != '\n' {
@@ -504,11 +523,7 @@ fork_transcript :: proc(
 		transcript_close(&store)
 		return {}, make_error(.Internal, "cannot flush forked transcript: %v", ferr)
 	}
-	for ev in events {
-		if ev.seq + 1 > store.next_seq {
-			store.next_seq = ev.seq + 1
-		}
-	}
+	store.next_seq = next_seq
 	return store, ok_error()
 }
 

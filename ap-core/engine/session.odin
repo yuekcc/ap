@@ -81,6 +81,9 @@ Resolved_Session :: struct {
 	system_prompt: string,
 	tools:         []string,
 	events:        []Event,
+	// transcript 里下一个可用 seq；恢复 / fork 时从已解析的事件算出，
+	// 避免下游为了拿这个数字再读一遍整份 transcript。
+	next_seq:      int,
 	warnings:      [dynamic]string,
 }
 
@@ -135,6 +138,11 @@ resolve_session :: proc(req: Session_Request) -> (Resolved_Session, Error) {
 		resolved.start = start
 		resolved.system_prompt = frozen_prompt
 		resolved.events = source_events
+		for ev in source_events {
+			if ev.seq + 1 > resolved.next_seq {
+				resolved.next_seq = ev.seq + 1
+			}
+		}
 		resolved.model = start.model
 		resolved.agent_name = start.agent_name
 
@@ -319,7 +327,7 @@ session_open :: proc(req: Session_Request) -> (Session, Session_Info, Error) {
 			content_ref   = var_ref,
 			content_bytes = var_bytes,
 		}
-		line, evs, aerr := append_session_start(&store, start, session_id, "")
+		line, evs, aerr := append_session_start(&store, start, session_id, "", resolved.events)
 		if !is_ok(aerr) {
 			transcript_close(&store)
 			return {}, {}, aerr
@@ -332,14 +340,25 @@ session_open :: proc(req: Session_Request) -> (Session, Session_Info, Error) {
 	// Resume / Fork
 	if req.kind == .Fork {
 		forked_id := new_session_id()
-		forked, ferr := fork_transcript(req.project, resolved.source_id, forked_id, req.settings)
+		forked, ferr := fork_transcript(
+			req.project,
+			resolved.source_id,
+			forked_id,
+			req.settings,
+			resolved.next_seq,
+		)
 		if !is_ok(ferr) {
 			return {}, {}, ferr
 		}
 		store = forked
 		session_id = forked_id
 	} else {
-		resumed, resume_err := resume_transcript_store(req.project, resolved.source_id, req.settings)
+		resumed, resume_err := resume_transcript_store(
+			req.project,
+			resolved.source_id,
+			req.settings,
+			resolved.next_seq,
+		)
 		if !is_ok(resume_err) {
 			return {}, {}, resume_err
 		}
@@ -347,7 +366,13 @@ session_open :: proc(req: Session_Request) -> (Session, Session_Info, Error) {
 		session_id = resolved.source_id
 	}
 
-	line, evs, aerr := append_session_start(&store, resolved.start, session_id, resolved.source_id)
+	line, evs, aerr := append_session_start(
+		&store,
+		resolved.start,
+		session_id,
+		resolved.source_id,
+		resolved.events,
+	)
 	if !is_ok(aerr) {
 		transcript_close(&store)
 		return {}, {}, aerr
@@ -409,6 +434,7 @@ append_session_start :: proc(
 	store: ^Transcript_Store,
 	start: Session_Start_Event,
 	session_id, resumed_from: string,
+	events: []Event,
 ) -> (string, []Event, Error) {
 	var_resumed: Maybe(string)
 	if len(resumed_from) > 0 {
@@ -433,10 +459,11 @@ append_session_start :: proc(
 	if !is_ok(aerr) {
 		return "", nil, aerr
 	}
-	refreshed, rerr := transcript_read_all(store.project, session_id)
-	if !is_ok(rerr) {
-		return "", nil, rerr
-	}
+	// 只需要在已知事件后追加这一条：重读整份 transcript 会为每个事件再做一次
+	// JSON 解析，恢复长会话时这是最贵的一步。
+	refreshed := make([]Event, len(events) + 1)
+	copy(refreshed, events)
+	refreshed[len(events)] = Event{v = h.v, seq = h.seq, ts = h.ts, type = h.type, line = line}
 	return line, refreshed, ok_error()
 }
 

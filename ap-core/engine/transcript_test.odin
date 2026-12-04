@@ -214,7 +214,7 @@ test_resume_repairs_partial_last_line :: proc(t: ^testing.T) {
 	os.write(file, partial)
 	os.close(file)
 
-	resumed, rerr := resume_transcript_store(project, "resume-partial", &settings)
+	resumed, rerr := resume_transcript_store(project, "resume-partial", &settings, 1)
 	testing.expect_value(t, rerr.kind, Error_Kind.None)
 	defer transcript_close(&resumed)
 	user := User_Message_Event{header = make_header(&resumed, "user_message"), content = "next"}
@@ -253,7 +253,7 @@ test_fork_transcript_copies_events :: proc(t: ^testing.T) {
 	transcript_append(&store, user)
 	transcript_close(&store)
 
-	forked, ferr := fork_transcript(project, "source", "forked", &settings)
+	forked, ferr := fork_transcript(project, "source", "forked", &settings, 2)
 	testing.expect_value(t, ferr.kind, Error_Kind.None)
 	testing.expect_value(t, forked.next_seq, 2)
 	new_start := Session_Start_Event {
@@ -370,4 +370,33 @@ test_transcript_append_does_not_leak_per_event :: proc(t: ^testing.T) {
 
 	context.allocator = old
 	mem.tracking_allocator_destroy(&ta)
+}
+
+@(test)
+test_trim_incomplete_last_line_reads_only_the_tail :: proc(t: ^testing.T) {
+	project, _, dir := test_project_and_settings(t, "trim-big")
+	defer test_cleanup(dir)
+	path := platform.session_file(project, "trim-big")
+
+	// 一行超过一个 64KB 尾块：截断点必须靠向前回溯找到，而不是读整份文件。
+	b := strings.builder_make()
+	for _ in 0 ..< 200_000 {
+		strings.write_byte(&b, 'a')
+	}
+	strings.write_byte(&b, '\n')
+	complete := strings.to_string(b)
+	test_write_file(path, strings.concatenate({complete, `{"v":1,"type":"user_mess`}))
+
+	testing.expect_value(t, trim_incomplete_last_line(path).kind, Error_Kind.None)
+	testing.expect_value(t, test_read_file(path), complete)
+
+	// 没有任何换行时，整个文件都不是完整事件。
+	test_write_file(path, `{"v":1,"type":"user_mess`)
+	testing.expect_value(t, trim_incomplete_last_line(path).kind, Error_Kind.None)
+	testing.expect_value(t, test_read_file(path), "")
+
+	// 已经是完整行时不动文件。
+	test_write_file(path, "{}\n")
+	testing.expect_value(t, trim_incomplete_last_line(path).kind, Error_Kind.None)
+	testing.expect_value(t, test_read_file(path), "{}\n")
 }
