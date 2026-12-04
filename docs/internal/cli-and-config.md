@@ -44,7 +44,7 @@
 - `-s` 与 `-c` 互斥。`--fork-session` 必须与其中之一连用。
 - `--handoff` 必须与 `-s`、`-c` 或 `--fork-session` 之一连用，与 `--print-system-prompt` 互斥。源 session 没有任何 `user_message` 时退出 2。
 - `--context-window` 必须是非负整数。`0` 表示显式关闭预算，与不传不等价：不传时取配置值，默认为 `1048576`。
-- `--session` 的取值不能是 `.`、`..`，也不能包含 `/`、`\` 或 NUL。
+- `--session` 的取值不能是 `.`、`..`，也不能包含 `/`、`\` 或 NUL。规则由 `ap-core/platform` 的 `session_id_is_safe` 统一定义，`ap`、`ap-tui` 与直接读 transcript 的 `ap-web` 共用一份，避免某个入口拿它拼出 `../` 路径。
 - `--max-steps` 与 `--max-tokens` 必须是正整数。
 - 新 session 的 `model` 与 `max_steps` 优先级是命令行 > agent 定义 > `settings.json`。`max_tokens` 只有命令行与 `settings.json` 两级，agent 定义没有该字段。不传 `--max-tokens` 时取 `settings.json`，两者都没有时为默认值 `65536`。
 - 不提供 `--add-dir`。相对路径只相对启动目录，绝对路径不受限制。

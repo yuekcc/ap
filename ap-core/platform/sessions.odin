@@ -56,6 +56,9 @@ session_ids :: proc(project: Project) -> ([]string, Error) {
 }
 
 session_is_root :: proc(project: Project, session_id: string) -> (bool, i64, Error) {
+	if !session_id_is_safe(session_id) {
+		return false, 0, errorf("invalid session id: %q", session_id)
+	}
 	path := session_file(project, session_id)
 	info, serr := os.stat(path, context.allocator)
 	if serr != nil {
@@ -122,6 +125,9 @@ find_latest_root_session :: proc(project: Project) -> (string, Error) {
 }
 
 read_transcript :: proc(project: Project, session_id: string) -> ([]byte, Error) {
+	if !session_id_is_safe(session_id) {
+		return nil, errorf("invalid session id: %q", session_id)
+	}
 	path := session_file(project, session_id)
 	data, err := os.read_entire_file_from_path(path, context.allocator)
 	if err != nil {

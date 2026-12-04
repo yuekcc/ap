@@ -90,7 +90,7 @@ parse_args :: proc(args: []string) -> (Options, Error) {
 			if len(value) == 0 {
 				return opts, make_error(.Usage, "%s requires a session id", name)
 			}
-			if !session_id_safe(value) {
+			if !platform.session_id_is_safe(value) {
 				return opts, make_error(.Usage, "invalid session id %q", value)
 			}
 			if opts.session_id != nil {
@@ -381,18 +381,6 @@ read_system_prompt_override :: proc(config_dir: string) -> (Maybe(string), Error
 		return nil, make_error(.Usage, "$AP_CONFIG/SYSTEM.md is empty: %s", path)
 	}
 	return normalized, ok_error()
-}
-
-session_id_safe :: proc(value: string) -> bool {
-	if value == "." || value == ".." {
-		return false
-	}
-	for ch in value {
-		if ch == '/' || ch == '\\' || ch == 0 {
-			return false
-		}
-	}
-	return true
 }
 
 option_value :: proc(

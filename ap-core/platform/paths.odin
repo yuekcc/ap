@@ -142,6 +142,20 @@ locate_project :: proc(config_dir, cwd: string) -> (Project, Error) {
 	}, ok_error()
 }
 
+// session id 会直接拼进文件路径，因此每个读 transcript 的入口都必须先用它校验。
+// CLI 的 -s/-c 与 ap-web 的请求参数共用这一条规则，避免两边各写一份。
+session_id_is_safe :: proc(value: string) -> bool {
+	if value == "." || value == ".." {
+		return false
+	}
+	for ch in value {
+		if ch == '/' || ch == '\\' || ch == 0 {
+			return false
+		}
+	}
+	return true
+}
+
 session_file :: proc(project: Project, session_id: string) -> string {
 	return fmt.tprintf("%s/%s.jsonl", project.dir, session_id)
 }

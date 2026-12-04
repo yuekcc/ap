@@ -124,3 +124,31 @@ test_project_hash_ignores_separators_and_uppercase :: proc(t: ^testing.T) {
 
 	testing.expect(t, os.exists(fmt.tprintf("%s/path.txt", p1.dir)))
 }
+
+@(test)
+test_session_id_must_not_escape_project_dir :: proc(t: ^testing.T) {
+	dir := test_temp_dir("session-id")
+	defer test_cleanup(dir)
+	project := Project {
+		config_dir = dir,
+		root       = dir,
+		hash       = "test",
+		dir        = dir,
+		blobs_dir  = fmt.tprintf("%s/blobs", dir),
+	}
+	// 项目目录外放一份能被 ../ 命中的 transcript，确保拒绝的是规则而不是“文件不存在”。
+	test_write_file(fmt.tprintf("%s/escape.jsonl", dir), "{}\n")
+
+	for bad in ([]string{"..", ".", "../escape", `..\escape`, "sub/../escape"}) {
+		testing.expectf(t, !session_id_is_safe(bad), "%q must be rejected", bad)
+	}
+	for good in ([]string{"ses_20260101_120000_ab12cd34ef56", "ses_1", "web_new_1"}) {
+		testing.expectf(t, session_id_is_safe(good), "%q must be accepted", good)
+	}
+
+	data, read_err := read_transcript(project, "../escape")
+	testing.expect(t, !is_ok(read_err))
+	testing.expect(t, len(data) == 0)
+	_, _, root_err := session_is_root(project, "../escape")
+	testing.expect(t, !is_ok(root_err))
+}
