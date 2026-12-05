@@ -306,9 +306,8 @@ api_session_new :: proc(user: rawptr, request: ^Http_Request, response: ^Http_Re
 		api_error(response, 400, "invalid_json", "request body must be a JSON object")
 		return
 	}
-	project, message := resolve_cwd_project(app, body.cwd)
-	if len(message) > 0 {
-		api_error(response, 400, "invalid_cwd", message)
+	project, ok := require_cwd_project(app, response, body.cwd)
+	if !ok {
 		return
 	}
 	key := runner_session_new(app, project.root, context.temp_allocator)
@@ -331,9 +330,8 @@ api_session_resume :: proc(user: rawptr, request: ^Http_Request, response: ^Http
 		api_error(response, 400, "invalid_request", "session_id is required")
 		return
 	}
-	project, message := resolve_cwd_project(app, body.cwd)
-	if len(message) > 0 {
-		api_error(response, 400, "invalid_cwd", message)
+	project, ok := require_cwd_project(app, response, body.cwd)
+	if !ok {
 		return
 	}
 	// 切换视图不影响其他 session 的运行中 turn；同一 session 的分飞由
@@ -367,15 +365,24 @@ resolve_cwd_project :: proc(app: ^App, cwd: string) -> (client.Project, string) 
 	return project, ""
 }
 
+// handler 的公共前置：解析 cwd；出错时这里写 400，调用方直接返回。
+require_cwd_project :: proc(app: ^App, response: ^Http_Response, cwd: string) -> (client.Project, bool) {
+	project, message := resolve_cwd_project(app, cwd)
+	if len(message) > 0 {
+		api_error(response, 400, "invalid_cwd", message)
+		return {}, false
+	}
+	return project, true
+}
+
 // 会话列表：id 来自 internal/sessions，ts 取文件 mtime（毫秒），
 // turns 数 turn_start 行（读不到文件时尽力而为，返回 0）。
 // cwd 可选；不带时返回默认 project。
 api_sessions :: proc(user: rawptr, request: ^Http_Request, response: ^Http_Response) {
 	app := (^App)(user)
 	cwd, _ := query_param(request.query, "cwd")
-	project, message := resolve_cwd_project(app, cwd)
-	if len(message) > 0 {
-		api_error(response, 400, "invalid_cwd", message)
+	project, ok := require_cwd_project(app, response, cwd)
+	if !ok {
 		return
 	}
 	entries := session_entries(app, project, context.temp_allocator)
@@ -640,9 +647,8 @@ api_history :: proc(user: rawptr, request: ^Http_Request, response: ^Http_Respon
 		return
 	}
 	cwd, _ := query_param(request.query, "cwd")
-	project, message := resolve_cwd_project(app, cwd)
-	if len(message) > 0 {
-		api_error(response, 400, "invalid_cwd", message)
+	project, ok := require_cwd_project(app, response, cwd)
+	if !ok {
 		return
 	}
 	limit := DEFAULT_HISTORY_LIMIT
@@ -920,9 +926,8 @@ api_turn_start :: proc(user: rawptr, request: ^Http_Request, response: ^Http_Res
 		state := runner_state(app, strings.trim_space(body.session_key), context.temp_allocator)
 		cwd = state.cwd
 	}
-	project, cwd_message := resolve_cwd_project(app, cwd)
-	if len(cwd_message) > 0 {
-		api_error(response, 400, "invalid_cwd", cwd_message)
+	project, ok := require_cwd_project(app, response, cwd)
+	if !ok {
 		return
 	}
 
