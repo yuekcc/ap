@@ -274,12 +274,10 @@ run_child :: proc(opts: Run_Options) -> Run_Result {
 	}
 
 	close_child_pipes(&child)
-	if child.job != 0 {
-		platform.register_job(child.job)
-		// 子进程已经结束：没有残留后代就立刻归还句柄，长 session 里不能每次
-		// bash 调用返回后可能还有后台进程；留给退出前的 cleanup_jobs。
-		platform.release_job(child.job)
-	}
+	// 子进程已经结束，但可能还有后台后代：先登记，再按有无残留进程归还句柄；
+	// 有残留的留给退出前的 cleanup_jobs。两个调用都接受 job == 0。
+	platform.register_job(child.job)
+	platform.release_job(child.job)
 	result.stdout = stdout_buf[:]
 	result.stderr = stderr_buf[:]
 	result.combined = combined[:]
