@@ -294,7 +294,8 @@ session_open :: proc(req: Session_Request) -> (Session, Session_Info, Error) {
 
 	store: Transcript_Store
 	session_id := ""
-	var_events: []Event
+	source_id := ""
+	start: Session_Start_Event
 
 	if req.kind == .New {
 		session_id = new_session_id()
@@ -317,7 +318,7 @@ session_open :: proc(req: Session_Request) -> (Session, Session_Info, Error) {
 			var_ref = blob.ref
 			var_bytes = blob.bytes
 		}
-		start := Session_Start_Event {
+		start = Session_Start_Event {
 			content       = stored_content,
 			cwd           = req.project.root,
 			model         = resolved.model,
@@ -327,58 +328,45 @@ session_open :: proc(req: Session_Request) -> (Session, Session_Info, Error) {
 			content_ref   = var_ref,
 			content_bytes = var_bytes,
 		}
-		line, evs, aerr := append_session_start(&store, start, session_id, "", resolved.events)
-		if !is_ok(aerr) {
-			transcript_close(&store)
-			return {}, {}, aerr
-		}
-		var_events = evs
-		session := make_session(req, resolved, store, session_id, var_events)
-		return session, make_info(resolved, session_id, line), ok_error()
-	}
-
-	// Resume / Fork
-	if req.kind == .Fork {
-		forked_id := new_session_id()
-		forked, ferr := fork_transcript(
-			req.project,
-			resolved.source_id,
-			forked_id,
-			req.settings,
-			resolved.next_seq,
-		)
-		if !is_ok(ferr) {
-			return {}, {}, ferr
-		}
-		store = forked
-		session_id = forked_id
 	} else {
-		resumed, resume_err := resume_transcript_store(
-			req.project,
-			resolved.source_id,
-			req.settings,
-			resolved.next_seq,
-		)
-		if !is_ok(resume_err) {
-			return {}, {}, resume_err
+		if req.kind == .Fork {
+			forked_id := new_session_id()
+			forked, ferr := fork_transcript(
+				req.project,
+				resolved.source_id,
+				forked_id,
+				req.settings,
+				resolved.next_seq,
+			)
+			if !is_ok(ferr) {
+				return {}, {}, ferr
+			}
+			store = forked
+			session_id = forked_id
+		} else {
+			resumed, resume_err := resume_transcript_store(
+				req.project,
+				resolved.source_id,
+				req.settings,
+				resolved.next_seq,
+			)
+			if !is_ok(resume_err) {
+				return {}, {}, resume_err
+			}
+			store = resumed
+			session_id = resolved.source_id
 		}
-		store = resumed
-		session_id = resolved.source_id
+		// 恢复与 fork 都以冻结的 session_start 为准。
+		source_id = resolved.source_id
+		start = resolved.start
 	}
 
-	line, evs, aerr := append_session_start(
-		&store,
-		resolved.start,
-		session_id,
-		resolved.source_id,
-		resolved.events,
-	)
+	line, evs, aerr := append_session_start(&store, start, session_id, source_id, resolved.events)
 	if !is_ok(aerr) {
 		transcript_close(&store)
 		return {}, {}, aerr
 	}
-	var_events = evs
-	session := make_session(req, resolved, store, session_id, var_events)
+	session := make_session(req, resolved, store, session_id, evs)
 	return session, make_info(resolved, session_id, line), ok_error()
 }
 
