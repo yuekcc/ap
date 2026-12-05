@@ -327,6 +327,15 @@ export function createController(store, { api: apiClient = api, streams = create
 
 	// ---- 发送与取消 ----
 
+	// 409 turn_running：前端可能错过 SSE，服务端其实已经在跑。把本地状态调回
+	// 运行态并提示；返回 true 表示已处理，调用方不要再退草稿。
+	function absorbTurnRunning(error) {
+		if (error?.status !== 409 || error?.code !== "turn_running") return false;
+		store.setRunning(true);
+		store.notice("该会话已有 turn 正在运行", "warning");
+		return true;
+	}
+
 	async function send() {
 		const prompt = store.draft().trim();
 		if (!prompt || store.running() || store.loading()) return;
@@ -353,11 +362,7 @@ export function createController(store, { api: apiClient = api, streams = create
 			});
 		} catch (error) {
 			if (store.sessionKey() !== key) return;
-			if (error?.status === 409 && error?.code === "turn_running") {
-				store.setRunning(true);
-				store.notice("该会话已有 turn 正在运行", "warning");
-				return;
-			}
+			if (absorbTurnRunning(error)) return;
 			store.batch(() => {
 				store.setRunning(false);
 				store.setDraft(prompt);
@@ -392,11 +397,7 @@ export function createController(store, { api: apiClient = api, streams = create
 			});
 		} catch (error) {
 			if (store.sessionKey() !== key) return;
-			if (error?.status === 409 && error?.code === "turn_running") {
-				store.setRunning(true);
-				store.notice("该会话已有 turn 正在运行", "warning");
-				return;
-			}
+			if (absorbTurnRunning(error)) return;
 			store.batch(() => {
 				store.setRunning(false);
 				store.setDraft(focus);
