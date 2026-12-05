@@ -577,6 +577,16 @@ runner_stop_reason :: proc(job: ^Turn_Job) -> Maybe(string) {
 	return nil
 }
 
+// turn_run 返回的字符串归 heap allocator；turn 线程退出前必须还。
+free_turn_result :: proc(result: ^client.Turn_Result) {
+	if len(result.session_id) > 0 {
+		delete(result.session_id, runtime.heap_allocator())
+	}
+	if len(result.stderr_preview) > 0 {
+		delete(result.stderr_preview, runtime.heap_allocator())
+	}
+}
+
 // turn 线程：spawn ap → 泵事件（回调里按 session 广播）→ 广播 turn_done →
 // 交还该 session 的分飞锁。
 runner_thread :: proc(user: rawptr) {
@@ -628,12 +638,7 @@ runner_thread :: proc(user: rawptr) {
 	_ = sse_hub_broadcast(&app.hub, "turn_done", data, job.key, job.session_id)
 	delete(data)
 
-	if len(result.session_id) > 0 {
-		delete(result.session_id, runtime.heap_allocator())
-	}
-	if len(result.stderr_preview) > 0 {
-		delete(result.stderr_preview, runtime.heap_allocator())
-	}
+	free_turn_result(&result)
 
 	sync.mutex_lock(&app.runner.mu)
 	if rt := runner_find_locked(app, job.key); rt != nil {
@@ -712,14 +717,7 @@ runner_title_run :: proc(
 		"",
 		client.Turn_Callbacks{user = rawptr(job), on_event_line = title_event_line},
 	)
-	defer {
-		if len(result.session_id) > 0 {
-			delete(result.session_id, runtime.heap_allocator())
-		}
-		if len(result.stderr_preview) > 0 {
-			delete(result.stderr_preview, runtime.heap_allocator())
-		}
-	}
+	defer free_turn_result(&result)
 
 	if len(job.title) > 0 {
 		return strings.clone(job.title, allocator), ""
