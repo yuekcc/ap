@@ -406,49 +406,38 @@ project_messages_with_slots_in :: proc(
 	return messages[:], slots[:], ok_error()
 }
 
+// 同角色相邻消息合并成一条：文本之间插一个换行，工具调用追加到尾部。
 append_chat_message :: proc(messages: ^[dynamic]Chat_Message, msg: Chat_Message) {
-	if len(messages^) > 0 {
-		last := &messages[len(messages) - 1]
-		if last.role == msg.role {
-			switch msg.role {
-			case ROLE_USER:
-				left, left_ok := last.content.?
-				right, right_ok := msg.content.?
-				if left_ok && right_ok {
-					last.content = fmt.tprintf("%s\n%s", left, right)
-					return
-				}
-				if !left_ok {
-					last.content = msg.content
-					return
-				}
-				return
-			case ROLE_ASSISTANT:
-				left, left_ok := last.content.?
-				right, right_ok := msg.content.?
-				if left_ok && right_ok && len(left) > 0 && len(right) > 0 {
-					last.content = fmt.tprintf("%s\n%s", left, right)
-				} else if !left_ok && right_ok {
-					last.content = msg.content
-				}
-				if new_reasoning, has_reasoning := msg.reasoning_content.?; has_reasoning {
-					if old_reasoning, old_ok := last.reasoning_content.?; old_ok && len(old_reasoning) > 0 && len(new_reasoning) > 0 {
-						last.reasoning_content = fmt.tprintf("%s\n%s", old_reasoning, new_reasoning)
-					} else {
-						last.reasoning_content = msg.reasoning_content
-					}
-				}
-				if len(msg.tool_calls) > 0 {
-					tools := make([dynamic]Chat_Tool_Call, 0, len(last.tool_calls) + len(msg.tool_calls))
-					append(&tools, ..last.tool_calls)
-					append(&tools, ..msg.tool_calls)
-					last.tool_calls = tools[:]
-				}
-				return
-			}
+	if len(messages^) == 0 || messages[len(messages) - 1].role != msg.role {
+		append(messages, msg)
+		return
+	}
+	last := &messages[len(messages) - 1]
+	switch msg.role {
+	case ROLE_USER:
+		append_message_text(&last.content, msg.content)
+	case ROLE_ASSISTANT:
+		append_message_text(&last.content, msg.content)
+		append_message_text(&last.reasoning_content, msg.reasoning_content)
+		if len(msg.tool_calls) > 0 {
+			tools := make([dynamic]Chat_Tool_Call, 0, len(last.tool_calls) + len(msg.tool_calls))
+			append(&tools, ..last.tool_calls)
+			append(&tools, ..msg.tool_calls)
+			last.tool_calls = tools[:]
 		}
 	}
-	append(messages, msg)
+}
+
+// 两段都有内容时用换行拼接；否则只在目标为空时接管新的一段。
+append_message_text :: proc(dst: ^Maybe(string), src: Maybe(string)) {
+	left, left_ok := dst.?
+	right, right_ok := src.?
+	switch {
+	case left_ok && right_ok && len(left) > 0 && len(right) > 0:
+		dst^ = fmt.tprintf("%s\n%s", left, right)
+	case !left_ok && right_ok:
+		dst^ = src
+	}
 }
 
 messages_bytes :: proc(messages: []Chat_Message) -> []byte {
