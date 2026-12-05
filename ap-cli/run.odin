@@ -227,8 +227,7 @@ run_inner :: proc(args: []string) -> int {
 		console_init(&out.console, os.stderr, env.project, console_color_enabled())
 	}
 	if out.format == .Stream_Json && len(info.initial_line) > 0 {
-		write_stdout(transmute([]byte)info.initial_line)
-		write_stdout(transmute([]byte)string("\n"))
+		write_stdout_line(info.initial_line)
 	}
 	emitter := make_loop_emitter(&out)
 
@@ -262,8 +261,7 @@ run_inner :: proc(args: []string) -> int {
 			return int(Exit_Code.Internal)
 		}
 		if out.format == .Stream_Json {
-			write_stdout(transmute([]byte)err_end_line)
-			write_stdout(transmute([]byte)string("\n"))
+			write_stdout_line(err_end_line)
 		}
 		return exit_code_for(terr.kind)
 	}
@@ -292,8 +290,7 @@ run_inner :: proc(args: []string) -> int {
 		return int(Exit_Code.Internal)
 	}
 	if out.format == .Stream_Json {
-		write_stdout(transmute([]byte)end_line)
-		write_stdout(transmute([]byte)string("\n"))
+		write_stdout_line(end_line)
 	}
 
 	output_final(&out, session.session_id, result)
@@ -328,8 +325,7 @@ run_session_title :: proc(
 			return int(Exit_Code.Internal)
 		}
 		if out.format == .Stream_Json {
-			write_stdout(transmute([]byte)end_line)
-			write_stdout(transmute([]byte)string("\n"))
+			write_stdout_line(end_line)
 		}
 		return exit_code_for(terr.kind)
 	}
@@ -346,11 +342,9 @@ run_session_title :: proc(
 	}
 	switch out.format {
 	case .Stream_Json:
-		write_stdout(transmute([]byte)end_line)
-		write_stdout(transmute([]byte)string("\n"))
+		write_stdout_line(end_line)
 	case .Text:
-		write_stdout(transmute([]byte)title.title)
-		write_stdout(transmute([]byte)string("\n"))
+		write_stdout_line(title.title)
 	case .Json:
 		output_title(out, session.session_id, title.title, title.usage)
 	}
@@ -370,8 +364,7 @@ write_handoff_start :: proc(out: ^Output_State, handoff: Handoff_Session) {
 	if out.format != .Stream_Json || len(handoff.initial_line) == 0 {
 		return
 	}
-	write_stdout(transmute([]byte)handoff.initial_line)
-	write_stdout(transmute([]byte)string("\n"))
+	write_stdout_line(handoff.initial_line)
 }
 
 // 新 session 走正常的 new session 路径：重新组装 system prompt，用当前工具集、
@@ -440,8 +433,7 @@ run_manual_handoff :: proc(
 		return int(Exit_Code.Internal)
 	}
 	if out.format == .Stream_Json {
-		write_stdout(transmute([]byte)source_end)
-		write_stdout(transmute([]byte)string("\n"))
+		write_stdout_line(source_end)
 	}
 
 	opened, oerr := open_handoff_session(env, new_opts, source.session_id, handoff.content)
@@ -482,8 +474,7 @@ run_manual_handoff :: proc(
 		return int(Exit_Code.Internal)
 	}
 	if out.format == .Stream_Json {
-		write_stdout(transmute([]byte)end_line)
-		write_stdout(transmute([]byte)string("\n"))
+		write_stdout_line(end_line)
 	}
 
 	if result.error_kind == .None && !result.cancelled && signal_exit_code() != 0 {

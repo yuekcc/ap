@@ -17,24 +17,14 @@ Output_State :: struct {
 }
 
 output_write_json :: proc(obj: json.Object) {
-	data, err := platform.json_marshal_utf8(obj)
-	if err != nil {
-		// stdout 少一整条事件时不能还报成功。
-		apcore.log_error("cannot encode stream-json event: %v", err)
-		g_stdout_failed = true
-		return
-	}
-	defer delete(data)
-	write_stdout(data)
-	write_stdout(transmute([]byte)string("\n"))
+	write_stdout_json(obj, "stream-json event")
 }
 
 output_transcript :: proc(user: rawptr, event: protocol.Transcript_Event) {
 	out := (^Output_State)(user)
 	switch out.format {
 	case .Stream_Json:
-		write_stdout(transmute([]byte)event.line)
-		write_stdout(transmute([]byte)string("\n"))
+		write_stdout_line(event.line)
 	case .Text:
 		// text 只把人类可读的进度写到 stderr；结果仍然统计到 turn 后一次性输出。
 		console_transcript_line(&out.console, event.line)
@@ -210,15 +200,7 @@ output_title :: proc(out: ^Output_State, session_id, title: string, usage: proto
 		title      = title,
 		usage      = usage,
 	}
-	data, err := platform.json_marshal_utf8(payload)
-	if err != nil {
-		apcore.log_error("cannot encode title payload: %v", err)
-		g_stdout_failed = true
-		return
-	}
-	defer delete(data)
-	write_stdout(data)
-	write_stdout(transmute([]byte)string("\n"))
+	write_stdout_json(payload, "title payload")
 }
 
 // handoff 由调用方提供：新 session id 只有在 CLI 创建完新 session 之后才知道。
@@ -250,15 +232,7 @@ output_final :: proc(
 			usage = result.usage,
 		}
 		payload.handoff = handoff
-		data, err := platform.json_marshal_utf8(payload)
-		if err != nil {
-			apcore.log_error("cannot encode final json payload: %v", err)
-			g_stdout_failed = true
-			return
-		}
-		defer delete(data)
-		write_stdout(data)
-		write_stdout(transmute([]byte)string("\n"))
+		write_stdout_json(payload, "final json payload")
 	case .Stream_Json:
 	}
 }

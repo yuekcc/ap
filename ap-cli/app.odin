@@ -53,6 +53,26 @@ write_stdout :: proc(data: []byte) -> bool {
 	return ok
 }
 
+// stdout 的机器通道是行协议：每条事件、每个 JSON 载荷后都补一个 \n。
+write_stdout_line :: proc(line: string) {
+	write_stdout(transmute([]byte)line)
+	write_stdout(transmute([]byte)string("\n"))
+}
+
+// 编码失败时 stdout 会少一整条事件，不能还报成功；返回是否写成。
+write_stdout_json :: proc(payload: any, what: string) -> bool {
+	data, err := platform.json_marshal_utf8(payload)
+	if err != nil {
+		apcore.log_error("cannot encode %s: %v", what, err)
+		g_stdout_failed = true
+		return false
+	}
+	defer delete(data)
+	write_stdout(data)
+	write_stdout(transmute([]byte)string("\n"))
+	return true
+}
+
 // 机器通道是否发生过写失败。run 在返回前据此把 0 改成 Internal。
 stdout_failed :: proc() -> bool {
 	return g_stdout_failed
