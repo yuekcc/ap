@@ -41,6 +41,59 @@ Options :: struct {
 	session_title:        bool,
 }
 
+// 无值旗标：`--verbose` 这类参数带内联值就是用法错误。
+set_flag :: proc(name: string, has_inline: bool, target: ^bool) -> Error {
+	if has_inline {
+		return make_error(.Usage, "%s does not take a value", name)
+	}
+	target^ = true
+	return ok_error()
+}
+
+// 取值旗标：每个旗标只允许出现一次，重复出现按用法错误处理。
+take_string_option :: proc(
+	args: []string,
+	i: int,
+	name, inline: string,
+	has_inline: bool,
+	target: ^Maybe(string),
+) -> (int, Error) {
+	value, next, err := option_value(args, i, inline, has_inline, name)
+	if !is_ok(err) {
+		return i, err
+	}
+	if target^ != nil {
+		return i, make_error(.Usage, "%s given more than once", name)
+	}
+	target^ = value
+	return next, ok_error()
+}
+
+// 整数值旗标：minimum 是下限，what 原样进错误信息。
+take_int_option :: proc(
+	args: []string,
+	i: int,
+	name, inline: string,
+	has_inline: bool,
+	target: ^Maybe(int),
+	minimum: int,
+	what: string,
+) -> (int, Error) {
+	value, next, err := option_value(args, i, inline, has_inline, name)
+	if !is_ok(err) {
+		return i, err
+	}
+	parsed, ok := strconv.parse_int(value, 10)
+	if !ok || parsed < minimum {
+		return i, make_error(.Usage, "%s must be %s", name, what)
+	}
+	if target^ != nil {
+		return i, make_error(.Usage, "%s given more than once", name)
+	}
+	target^ = parsed
+	return next, ok_error()
+}
+
 parse_args :: proc(args: []string) -> (Options, Error) {
 	opts := Options {
 		output_format = .Text,
@@ -57,160 +110,87 @@ parse_args :: proc(args: []string) -> (Options, Error) {
 			has_inline = true
 		}
 
+		// 默认前进一个参数；取值旗标把自己的 next 设到值之后。
+		next := i + 1
+		err: Error
 		switch name {
 		case "-h", "--help":
 			opts.help = true
-			i += 1
 		case "--version":
 			opts.version = true
-			i += 1
 		case "--list-skills":
-			if has_inline {
-				return opts, make_error(.Usage, "%s does not take a value", name)
-			}
-			opts.list_skills = true
-			i += 1
+			err = set_flag(name, has_inline, &opts.list_skills)
 		case "--print-system-prompt":
-			if has_inline {
-				return opts, make_error(.Usage, "%s does not take a value", name)
-			}
-			opts.print_system_prompt = true
-			i += 1
+			err = set_flag(name, has_inline, &opts.print_system_prompt)
 		case "--session-title":
-			if has_inline {
-				return opts, make_error(.Usage, "%s does not take a value", name)
-			}
-			opts.session_title = true
-			i += 1
+			err = set_flag(name, has_inline, &opts.session_title)
 		case "-s", "--session":
-			value, n, err := option_value(args, i, inline, has_inline, name)
-			if !is_ok(err) {
-				return opts, err
+			value, n, verr := option_value(args, i, inline, has_inline, name)
+			if !is_ok(verr) {
+				err = verr
+			} else if len(value) == 0 {
+				err = make_error(.Usage, "%s requires a session id", name)
+			} else if !platform.session_id_is_safe(value) {
+				err = make_error(.Usage, "invalid session id %q", value)
+			} else if opts.session_id != nil {
+				err = make_error(.Usage, "%s given more than once", name)
+			} else {
+				opts.session_id = value
+				next = n
 			}
-			if len(value) == 0 {
-				return opts, make_error(.Usage, "%s requires a session id", name)
-			}
-			if !platform.session_id_is_safe(value) {
-				return opts, make_error(.Usage, "invalid session id %q", value)
-			}
-			if opts.session_id != nil {
-				return opts, make_error(.Usage, "%s given more than once", name)
-			}
-			opts.session_id = value
-			i = n
 		case "-c", "--continue":
-			if has_inline {
-				return opts, make_error(.Usage, "%s does not take a value", name)
-			}
-			opts.continue_session = true
-			i += 1
+			err = set_flag(name, has_inline, &opts.continue_session)
 		case "--fork-session":
-			if has_inline {
-				return opts, make_error(.Usage, "%s does not take a value", name)
-			}
-			opts.fork_session = true
-			i += 1
+			err = set_flag(name, has_inline, &opts.fork_session)
 		case "--agent":
-			value, n, err := option_value(args, i, inline, has_inline, name)
-			if !is_ok(err) {
-				return opts, err
-			}
-			if opts.agent != nil {
-				return opts, make_error(.Usage, "%s given more than once", name)
-			}
-			opts.agent = value
-			i = n
+			next, err = take_string_option(args, i, name, inline, has_inline, &opts.agent)
 		case "--input-file":
-			value, n, err := option_value(args, i, inline, has_inline, name)
-			if !is_ok(err) {
-				return opts, err
-			}
-			if opts.input_file != nil {
-				return opts, make_error(.Usage, "%s given more than once", name)
-			}
-			opts.input_file = value
-			i = n
+			next, err = take_string_option(args, i, name, inline, has_inline, &opts.input_file)
 		case "-p", "--print":
-			value, n, err := option_value(args, i, inline, has_inline, name)
-			if !is_ok(err) {
-				return opts, err
-			}
-			if opts.print_prompt != nil {
-				return opts, make_error(.Usage, "%s given more than once", name)
-			}
-			opts.print_prompt = value
-			i = n
+			next, err = take_string_option(args, i, name, inline, has_inline, &opts.print_prompt)
 		case "--print0":
-			if has_inline {
-				return opts, make_error(.Usage, "%s does not take a value", name)
-			}
-			opts.print0 = true
-			i += 1
+			err = set_flag(name, has_inline, &opts.print0)
 		case "--config-dir":
-			value, n, err := option_value(args, i, inline, has_inline, name)
-			if !is_ok(err) {
-				return opts, err
-			}
-			if opts.config_dir != nil {
-				return opts, make_error(.Usage, "%s given more than once", name)
-			}
-			opts.config_dir = value
-			i = n
+			next, err = take_string_option(args, i, name, inline, has_inline, &opts.config_dir)
 		case "--model":
-			value, n, err := option_value(args, i, inline, has_inline, name)
-			if !is_ok(err) {
-				return opts, err
-			}
-			if opts.model != nil {
-				return opts, make_error(.Usage, "%s given more than once", name)
-			}
-			opts.model = value
-			i = n
+			next, err = take_string_option(args, i, name, inline, has_inline, &opts.model)
 		case "--max-steps":
-			value, n, err := option_value(args, i, inline, has_inline, name)
-			if !is_ok(err) {
-				return opts, err
-			}
-			parsed, ok := strconv.parse_int(value, 10)
-			if !ok || parsed <= 0 {
-				return opts, make_error(.Usage, "--max-steps must be a positive integer")
-			}
-			if opts.max_steps != nil {
-				return opts, make_error(.Usage, "%s given more than once", name)
-			}
-			opts.max_steps = parsed
-			i = n
+			next, err = take_int_option(
+				args,
+				i,
+				name,
+				inline,
+				has_inline,
+				&opts.max_steps,
+				1,
+				"a positive integer",
+			)
 		case "--max-tokens":
-			value, n, err := option_value(args, i, inline, has_inline, name)
-			if !is_ok(err) {
-				return opts, err
-			}
-			parsed, ok := strconv.parse_int(value, 10)
-			if !ok || parsed <= 0 {
-				return opts, make_error(.Usage, "--max-tokens must be a positive integer")
-			}
-			if opts.max_tokens != nil {
-				return opts, make_error(.Usage, "%s given more than once", name)
-			}
-			opts.max_tokens = parsed
-			i = n
+			next, err = take_int_option(
+				args,
+				i,
+				name,
+				inline,
+				has_inline,
+				&opts.max_tokens,
+				1,
+				"a positive integer",
+			)
 		case "--context-window":
-			value, n, err := option_value(args, i, inline, has_inline, name)
-			if !is_ok(err) {
-				return opts, err
-			}
-			parsed, ok := strconv.parse_int(value, 10)
-			if !ok || parsed < 0 {
-				return opts, make_error(.Usage, "--context-window must be a non-negative integer (0 disables the budget)")
-			}
-			if opts.context_window != nil {
-				return opts, make_error(.Usage, "%s given more than once", name)
-			}
-			opts.context_window = parsed
-			i = n
+			next, err = take_int_option(
+				args,
+				i,
+				name,
+				inline,
+				has_inline,
+				&opts.context_window,
+				0,
+				"a non-negative integer (0 disables the budget)",
+			)
 		case "--handoff":
 			if opts.handoff != nil {
-				return opts, make_error(.Usage, "--handoff given more than once")
+				err = make_error(.Usage, "--handoff given more than once")
+				break
 			}
 			// 无值形式是「只交接」；带值时那一段文本既是交接的聚焦提示，
 			// 也是新 session 的第一个 turn。下一个参数以 - 开头时视为旗标，
@@ -219,15 +199,15 @@ parse_args :: proc(args: []string) -> (Options, Error) {
 				opts.handoff = inline
 			} else if i + 1 < len(args) && !strings.has_prefix(args[i + 1], "-") {
 				opts.handoff = args[i + 1]
-				i += 1
+				next = i + 2
 			} else {
 				opts.handoff = ""
 			}
-			i += 1
 		case "--output-format":
-			value, n, err := option_value(args, i, inline, has_inline, name)
-			if !is_ok(err) {
-				return opts, err
+			value, n, oerr := option_value(args, i, inline, has_inline, name)
+			if !is_ok(oerr) {
+				err = oerr
+				break
 			}
 			switch value {
 			case "text":
@@ -237,40 +217,33 @@ parse_args :: proc(args: []string) -> (Options, Error) {
 			case "stream-json":
 				opts.output_format = .Stream_Json
 			case:
-				return opts, make_error(.Usage, "unknown output format %q (expected text, json or stream-json)", value)
+				err = make_error(
+					.Usage,
+					"unknown output format %q (expected text, json or stream-json)",
+					value,
+				)
 			}
-			i = n
+			next = n
 		case "--no-agents-md":
-			if has_inline {
-				return opts, make_error(.Usage, "%s does not take a value", name)
-			}
-			opts.no_agents_md = true
-			i += 1
+			err = set_flag(name, has_inline, &opts.no_agents_md)
 		case "--no-skills":
-			if has_inline {
-				return opts, make_error(.Usage, "%s does not take a value", name)
-			}
-			opts.no_skills = true
-			i += 1
+			err = set_flag(name, has_inline, &opts.no_skills)
 		case "--verbose":
-			if has_inline {
-				return opts, make_error(.Usage, "%s does not take a value", name)
-			}
-			opts.verbose = true
-			i += 1
+			err = set_flag(name, has_inline, &opts.verbose)
 		case "--debug":
-			if has_inline {
-				return opts, make_error(.Usage, "%s does not take a value", name)
-			}
-			opts.debug = true
-			i += 1
+			err = set_flag(name, has_inline, &opts.debug)
 		case "--":
-			return opts, make_error(.Usage, "unexpected argument: %s", arg)
+			err = make_error(.Usage, "unexpected argument: %s", arg)
 		case:
-			return opts, make_error(.Usage, "unknown argument: %s", arg)
+			err = make_error(.Usage, "unknown argument: %s", arg)
 		}
+		if !is_ok(err) {
+			return opts, err
+		}
+		i = next
 	}
 
+	has_prompt_source := opts.print_prompt != nil || opts.input_file != nil || opts.print0
 	if opts.session_id != nil && opts.continue_session {
 		return opts, make_error(.Usage, "--session and --continue cannot be used together")
 	}
@@ -298,27 +271,25 @@ parse_args :: proc(args: []string) -> (Options, Error) {
 				"--session-title cannot be used with --handoff or --print-system-prompt",
 			)
 		}
-		if opts.print_prompt != nil || opts.input_file != nil || opts.print0 {
+		if has_prompt_source {
 			return opts, make_error(
 				.Usage,
 				"--session-title does not take a prompt from --print, --input-file or --print0",
 			)
 		}
 	}
-	if opts.handoff != nil {
+	if opts.handoff != nil && has_prompt_source {
 		// 交接的聚焦提示词就是 --handoff 的值；再传一个提示词来源会静默失效。
-		if opts.print_prompt != nil || opts.input_file != nil || opts.print0 {
-			return opts, make_error(
-				.Usage,
-				"--handoff does not take a prompt from --print, --input-file or --print0",
-			)
-		}
+		return opts, make_error(
+			.Usage,
+			"--handoff does not take a prompt from --print, --input-file or --print0",
+		)
 	}
 	prompt_sources := 0
-	if _, ok := opts.print_prompt.?; ok {
+	if opts.print_prompt != nil {
 		prompt_sources += 1
 	}
-	if _, ok := opts.input_file.?; ok {
+	if opts.input_file != nil {
 		prompt_sources += 1
 	}
 	if opts.print0 {
@@ -338,6 +309,7 @@ parse_args :: proc(args: []string) -> (Options, Error) {
 	}
 	return opts, ok_error()
 }
+
 
 // CRLF / 单独 CR → LF；去首尾空白；内部空行与缩进保持不变，结尾恰好一个 \n。
 normalize_system_prompt :: proc(text: string) -> (string, Error) {
