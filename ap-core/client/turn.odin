@@ -150,6 +150,49 @@ read_stream :: proc(file: ^os.File, buf: []byte) -> (data: []byte, done: bool) {
 	return buf[:n], false
 }
 
+// 一路输出管道：读到的数据喂给行读取器，EOF 时关闭句柄。
+Stream_Pump :: struct {
+	file:   ^os.File,
+	reader: ^protocol.Line_Reader,
+	buf:    []byte,
+	open:   bool,
+}
+
+// 非阻塞地读一轮；返回本轮是否读到数据。
+stream_pump_once :: proc(p: ^Stream_Pump) -> (read_any: bool) {
+	if !p.open {
+		return false
+	}
+	data, done := read_stream(p.file, p.buf)
+	if len(data) > 0 {
+		protocol.line_reader_feed(p.reader, data)
+		read_any = true
+	}
+	if done {
+		os.close(p.file)
+		p.open = false
+	}
+	return read_any
+}
+
+stream_pump_close :: proc(p: ^Stream_Pump) {
+	if p.open {
+		os.close(p.file)
+		p.open = false
+	}
+}
+
+// 终止子进程树并等它退出；拿不到退出码时返回 -1。
+terminate_agent :: proc(job: platform.Job_Handle, process: os.Process) -> int {
+	platform.kill_process_tree(job, process)
+	state, werr := os.process_wait(process, 3000 * time.Millisecond)
+	if werr == os.General_Error.Timeout {
+		_ = os.process_kill(process)
+		state, werr = os.process_wait(process, 3000 * time.Millisecond)
+	}
+	return state.exit_code if werr == nil else -1
+}
+
 // 启动 ap 子进程并泵事件。只有直接子进程退出后才排空管道，
 // 不等待后台后代释放写端（否则可能永远不返回）。阻塞调用。
 turn_run :: proc(options: ^Turn_Options, prompt: string, callbacks: Turn_Callbacks) -> (result: Turn_Result) {
@@ -275,59 +318,40 @@ turn_run :: proc(options: ^Turn_Options, prompt: string, callbacks: Turn_Callbac
 		delete(err_reader.buf)
 	}
 
-	stdout_open := true
-	stderr_open := true
 	exited := false
 	exit_code := -1
 	cancelled := false
 	read_buf: [65536]byte
+	stdout_pump := Stream_Pump {
+		file   = stdout_r,
+		reader = &out_reader,
+		buf    = read_buf[:],
+		open   = true,
+	}
+	stderr_pump := Stream_Pump {
+		file   = stderr_r,
+		reader = &err_reader,
+		buf    = read_buf[:],
+		open   = true,
+	}
 
 	for {
-		if stdout_open {
-			data, done := read_stream(stdout_r, read_buf[:])
-			if len(data) > 0 {
-				protocol.line_reader_feed(&out_reader, data)
-			}
-			if done {
-				os.close(stdout_r)
-				stdout_open = false
-			}
-		}
-		if stderr_open {
-			data, done := read_stream(stderr_r, read_buf[:])
-			if len(data) > 0 {
-				protocol.line_reader_feed(&err_reader, data)
-			}
-			if done {
-				os.close(stderr_r)
-				stderr_open = false
-			}
-		}
+		_ = stream_pump_once(&stdout_pump)
+		_ = stream_pump_once(&stderr_pump)
 
 		// 子进程吐一条永不换行的输出时，行读取器会拒绝继续缓冲；这里必须
 		// 终止子进程，而不是安静地等它自己退出。
 		if protocol.line_reader_failed(&out_reader) || protocol.line_reader_failed(&err_reader) {
 			append_stderr_line(&state.stderr_log, "agent event line exceeds MAX_EVENT_LINE_BYTES")
-			platform.kill_process_tree(job, process)
-			_, werr := os.process_wait(process, 3000 * time.Millisecond)
-			if werr == os.General_Error.Timeout {
-				_ = os.process_kill(process)
-				_, _ = os.process_wait(process, 3000 * time.Millisecond)
-			}
+			_ = terminate_agent(job, process)
 			exit_code = -1
 			exited = true
 		}
 
 		if !cancelled && platform.cancel_token_cancelled(options.cancel) {
 			cancelled = true
-			platform.kill_process_tree(job, process)
 			// 给 ap 一点时间自己写 session_end(reason=signal) 并退出。
-			wait_state, werr := os.process_wait(process, 3000 * time.Millisecond)
-			if werr == os.General_Error.Timeout {
-				_ = os.process_kill(process)
-				wait_state, werr = os.process_wait(process, 3000 * time.Millisecond)
-			}
-			exit_code = wait_state.exit_code if werr == nil else -1
+			exit_code = terminate_agent(job, process)
 			exited = true
 		}
 
@@ -345,28 +369,9 @@ turn_run :: proc(options: ^Turn_Options, prompt: string, callbacks: Turn_Callbac
 		if exited {
 			// 直接子进程已退出，只排空当前可读数据，不等后台后代释放管道。
 			for {
-				any := false
-				if stdout_open {
-					data, done := read_stream(stdout_r, read_buf[:])
-					if len(data) > 0 {
-						protocol.line_reader_feed(&out_reader, data)
-						any = true
-					}
-					if done {
-						os.close(stdout_r)
-						stdout_open = false
-					}
-				}
-				if stderr_open {
-					data, done := read_stream(stderr_r, read_buf[:])
-					if len(data) > 0 {
-						protocol.line_reader_feed(&err_reader, data)
-						any = true
-					}
-					if done {
-						os.close(stderr_r)
-						stderr_open = false
-					}
+				any := stream_pump_once(&stdout_pump)
+				if stream_pump_once(&stderr_pump) {
+					any = true
 				}
 				if !any {
 					break
@@ -380,12 +385,8 @@ turn_run :: proc(options: ^Turn_Options, prompt: string, callbacks: Turn_Callbac
 
 	protocol.line_reader_flush(&out_reader)
 	protocol.line_reader_flush(&err_reader)
-	if stdout_open {
-		os.close(stdout_r)
-	}
-	if stderr_open {
-		os.close(stderr_r)
-	}
+	stream_pump_close(&stdout_pump)
+	stream_pump_close(&stderr_pump)
 
 	result.exit_code = exit_code
 	result.cancelled = cancelled
