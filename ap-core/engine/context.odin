@@ -174,10 +174,6 @@ context_build_budgeted :: proc(
 	return out, ok_error()
 }
 
-content_block_text :: proc(project: Project, block: Content_Block) -> (string, Error) {
-	return content_block_text_in(project, block, context.allocator)
-}
-
 content_block_text_in :: proc(
 	project: Project,
 	block: Content_Block,
@@ -185,10 +181,6 @@ content_block_text_in :: proc(
 ) -> (string, Error) {
 	text, err := tool.content_block_text_in(project, block, allocator)
 	return text, from_platform(err, .Usage)
-}
-
-content_block_input :: proc(project: Project, block: Content_Block) -> (json.Value, Error) {
-	return content_block_input_in(project, block, context.allocator)
 }
 
 content_block_input_in :: proc(
@@ -208,10 +200,6 @@ content_block_input_in :: proc(
 		return value, ok_error()
 	}
 	return block.input, ok_error()
-}
-
-tool_result_content :: proc(project: Project, end: Tool_Execution_End_Event) -> (string, Error) {
-	return tool_result_content_in(project, end, context.allocator)
 }
 
 tool_result_content_in :: proc(

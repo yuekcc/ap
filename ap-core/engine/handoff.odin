@@ -28,11 +28,6 @@ Handoff_Result :: struct {
 	usage:   Usage,
 }
 
-handoff_result_destroy :: proc(result: ^Handoff_Result) {
-	delete(result.content)
-	result.content = ""
-}
-
 // 一次交接调用的输入。全部是已解析值，不读 argv、不读时钟。
 Handoff_Request :: struct {
 	project:              Project,
@@ -187,20 +182,4 @@ handoff_run :: proc(
 	result.content = strings.clone(text, allocator)
 	result.usage = capture.usage
 	return result, written, provider_error_none()
-}
-
-// 把 handoff 事件里存的正文取出来；恢复后的 manual 交接与前端富化都用它。
-handoff_event_content :: proc(
-	project: Project,
-	event: Handoff_Event,
-	allocator: runtime.Allocator,
-) -> (string, Error) {
-	if ref, has_ref := event.content_ref.?; has_ref {
-		data, berr := blob_read(project, ref, allocator)
-		if !is_ok(berr) {
-			return "", berr
-		}
-		return string(data), ok_error()
-	}
-	return event.content, ok_error()
 }

@@ -115,18 +115,6 @@ output_block :: proc(out: ^Output_State, line: string) {
 	out.stderr_in_block = false
 }
 
-// 流式内容：块内原样透传，不做换行干预。
-output_raw :: proc(out: ^Output_State, chunk: string) {
-	if len(chunk) == 0 {
-		return
-	}
-	stderr_begin_raw(out)
-	stderr_write_string(chunk)
-	out.stderr_wrote = true
-	out.stderr_line_open = chunk[len(chunk) - 1] != '\n'
-	out.stderr_spaced = false
-}
-
 // 行式内容：重试提示等逐行文本，同一块内连续追加。
 output_line :: proc(out: ^Output_State, line: string) {
 	if len(line) == 0 {

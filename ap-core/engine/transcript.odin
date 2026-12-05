@@ -540,10 +540,6 @@ last_session_start :: proc(events: []Event) -> (Session_Start_Event, bool) {
 	return {}, false
 }
 
-session_start_content :: proc(project: Project, ev: Session_Start_Event) -> (string, Error) {
-	return session_start_content_in(project, ev, context.allocator)
-}
-
 session_start_content_in :: proc(
 	project: Project,
 	ev: Session_Start_Event,

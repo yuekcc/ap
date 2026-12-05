@@ -50,15 +50,6 @@ read_file_description :: proc(cfg: ^Tool_Config) -> string {
 	return fmt.tprintf("%s Image input is off. PNG, JPEG, GIF, and WebP return an error.", base)
 }
 
-tool_info_by_name :: proc(name: string) -> (Tool_Info, bool) {
-	for info in TOOL_INFOS {
-		if info.name == name {
-			return info, true
-		}
-	}
-	return {}, false
-}
-
 // 按声明顺序返回全部内置工具。cfg 必须活得比 registry / session 长。
 builtin_tools :: proc(cfg: ^Tool_Config) -> []tool.Tool {
 	tools := make([]tool.Tool, len(TOOL_INFOS))
@@ -88,14 +79,6 @@ builtin_tools :: proc(cfg: ^Tool_Config) -> []tool.Tool {
 		}
 	}
 	return tools
-}
-
-builtin_tool_names :: proc() -> []string {
-	names := make([]string, len(TOOL_INFOS))
-	for info, i in TOOL_INFOS {
-		names[i] = info.name
-	}
-	return names
 }
 
 arg_error :: proc(err: platform.Error) -> tool.Tool_Result {

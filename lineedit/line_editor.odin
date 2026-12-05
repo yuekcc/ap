@@ -39,10 +39,6 @@ DEFAULT_CONFIG :: Config {
 	kitty = true,
 }
 
-config_default :: proc() -> Config {
-	return DEFAULT_CONFIG
-}
-
 Feed_Status :: enum {
 	Continue,
 	Submitted,
