@@ -85,47 +85,14 @@ render_frame :: proc(r: ^Renderer, out: ^[dynamic]u8, e: ^Editor, cfg: Render_Co
 		drawn += 1
 	}
 
-	// 补全菜单画在输入块下方，每项一行；选中项用 "> " 标记并加反色。
+	// 补全菜单画在输入块下方，每项一行。
 	if menu_budget > 0 {
 		menu_start, menu_end := menu_window(menu_total, cfg.menu_selected, menu_budget)
 		for i := menu_start; i < menu_end; i += 1 {
 			if drawn > 0 {
 				render_append_string(out, "\r\n")
 			}
-			item := cfg.menu[i]
-			selected := i == cfg.menu_selected
-			if selected {
-				render_append_string(out, "> ")
-			} else {
-				render_append_string(out, "  ")
-			}
-
-			remaining := cols - 2
-			if remaining < 0 {
-				remaining = 0
-			}
-			if cfg.color && selected {
-				render_append_string(out, "\x1b[7m")
-			}
-			render_write_text_limited(out, item.text, remaining)
-			if cfg.color && selected {
-				render_append_string(out, "\x1b[0m")
-			}
-
-			if len(item.description) > 0 {
-				used := 2 + display_width(item.text)
-				desc_remaining := cols - used - 2
-				if desc_remaining > 0 {
-					render_append_string(out, "  ")
-					if cfg.color {
-						render_append_string(out, "\x1b[2m")
-					}
-					render_write_text_limited(out, item.description, desc_remaining)
-					if cfg.color {
-						render_append_string(out, "\x1b[0m")
-					}
-				}
-			}
+			render_menu_item(out, cfg, i, cols)
 			drawn += 1
 		}
 	}
@@ -162,6 +129,38 @@ render_frame :: proc(r: ^Renderer, out: ^[dynamic]u8, e: ^Editor, cfg: Render_Co
 
 	r.drawn = drawn
 	r.cursor_row = cursor_drawn
+}
+
+// 一项补全：选中项用 "> " 标记并加反色，描述用暗色接在后面。
+render_menu_item :: proc(out: ^[dynamic]u8, cfg: Render_Config, index, cols: int) {
+	item := cfg.menu[index]
+	selected := index == cfg.menu_selected
+	render_append_string(out, "> " if selected else "  ")
+
+	remaining := max(0, cols - 2)
+	if cfg.color && selected {
+		render_append_string(out, "\x1b[7m")
+	}
+	render_write_text_limited(out, item.text, remaining)
+	if cfg.color && selected {
+		render_append_string(out, "\x1b[0m")
+	}
+
+	if len(item.description) == 0 {
+		return
+	}
+	desc_remaining := cols - 2 - display_width(item.text) - 2
+	if desc_remaining <= 0 {
+		return
+	}
+	render_append_string(out, "  ")
+	if cfg.color {
+		render_append_string(out, "\x1b[2m")
+	}
+	render_write_text_limited(out, item.description, desc_remaining)
+	if cfg.color {
+		render_append_string(out, "\x1b[0m")
+	}
 }
 
 // 提交：把光标移到块底下一行并换行，缓冲区内容留在屏幕上。
