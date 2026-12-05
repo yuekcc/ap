@@ -365,6 +365,25 @@ response_text :: proc(response: ^Http_Response, status: int, text: string) {
 	response.body = transmute([]byte)text
 }
 
+// 这三个头由服务器统一生成，避免 handler 写出与 body 长度不一致的值。
+header_is_server_managed :: proc(name: string) -> bool {
+	return strings.equal_fold(name, "content-length") ||
+	       strings.equal_fold(name, "connection") ||
+	       strings.equal_fold(name, "transfer-encoding")
+}
+
+append_response_headers :: proc(b: ^strings.Builder, headers: []Http_Header) {
+	for header in headers {
+		if header_is_server_managed(header.name) {
+			continue
+		}
+		strings.write_string(b, header.name)
+		strings.write_string(b, ": ")
+		strings.write_string(b, header.value)
+		strings.write_string(b, "\r\n")
+	}
+}
+
 build_response_head :: proc(
 	response: ^Http_Response,
 	close: bool,
@@ -372,18 +391,7 @@ build_response_head :: proc(
 ) -> string {
 	b := strings.builder_make(allocator)
 	fmt_append_status(&b, response.status)
-	for header in response.headers {
-		// 这两个头由服务器统一生成，避免 handler 写出与 body 长度不一致的值。
-		if strings.equal_fold(header.name, "content-length") ||
-		   strings.equal_fold(header.name, "connection") ||
-		   strings.equal_fold(header.name, "transfer-encoding") {
-			continue
-		}
-		strings.write_string(&b, header.name)
-		strings.write_string(&b, ": ")
-		strings.write_string(&b, header.value)
-		strings.write_string(&b, "\r\n")
-	}
+	append_response_headers(&b, response.headers[:])
 	if response.status != 304 {
 		fmt.sbprintf(&b, "Content-Length: %d\r\n", len(response.body))
 	}
@@ -418,17 +426,7 @@ write_response :: proc(transport: Transport, response: ^Http_Response, close: bo
 build_stream_head :: proc(response: ^Http_Response, allocator := context.temp_allocator) -> string {
 	b := strings.builder_make(allocator)
 	fmt_append_status(&b, response.status)
-	for header in response.headers {
-		if strings.equal_fold(header.name, "content-length") ||
-		   strings.equal_fold(header.name, "connection") ||
-		   strings.equal_fold(header.name, "transfer-encoding") {
-			continue
-		}
-		strings.write_string(&b, header.name)
-		strings.write_string(&b, ": ")
-		strings.write_string(&b, header.value)
-		strings.write_string(&b, "\r\n")
-	}
+	append_response_headers(&b, response.headers[:])
 	strings.write_string(&b, "Transfer-Encoding: chunked\r\n")
 	strings.write_string(&b, "Connection: close\r\n")
 	strings.write_string(&b, "\r\n")
