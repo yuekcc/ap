@@ -260,6 +260,86 @@ test_settings_context_window_override_validation :: proc(t: ^testing.T) {
 	testing.expect_value(t, validate_context_budget(settings).kind, apcore.Error_Kind.None)
 }
 
+// 思考相关的两个字段：缺省时不发，显式写入时原样落到 SDK Settings。
+@(test)
+test_settings_thinking_fields :: proc(t: ^testing.T) {
+	dir := cli_temp_dir(t, "settings-thinking")
+	defer os.remove_all(dir)
+
+	// 缺省时不配置，由服务端决定。
+	settings_write_file(fmt.tprintf("%s/settings.json", dir), `{"model":"m","api_key":"k"}`)
+	loaded, err := load_settings(dir)
+	testing.expect_value(t, err.kind, apcore.Error_Kind.None)
+	testing.expect_value(t, loaded.sdk.reasoning_effort, "")
+	_, thinking_set := loaded.sdk.thinking_enabled.?
+	testing.expect(t, !thinking_set)
+
+	settings_write_file(
+		fmt.tprintf("%s/settings.json", dir),
+		`{"model":"m","api_key":"k","reasoning_effort":"max","thinking":{"type":"enabled"}}`,
+	)
+	configured, err2 := load_settings(dir)
+	testing.expect_value(t, err2.kind, apcore.Error_Kind.None)
+	testing.expect_value(t, configured.sdk.reasoning_effort, "max")
+	thinking, thinking_ok := configured.sdk.thinking_enabled.?
+	testing.expect(t, thinking_ok)
+	testing.expect_value(t, thinking, true)
+
+	settings_write_file(
+		fmt.tprintf("%s/settings.json", dir),
+		`{"model":"m","api_key":"k","thinking":{"type":"disabled"}}`,
+	)
+	disabled, err3 := load_settings(dir)
+	testing.expect_value(t, err3.kind, apcore.Error_Kind.None)
+	disabled_value, disabled_ok := disabled.sdk.thinking_enabled.?
+	testing.expect(t, disabled_ok)
+	testing.expect_value(t, disabled_value, false)
+}
+
+// 非法取值必须在启动阶段报 Usage 错误，不能透传给 provider 等它回 400。
+@(test)
+test_settings_thinking_invalid_values :: proc(t: ^testing.T) {
+	dir := cli_temp_dir(t, "settings-thinking-bad")
+	defer os.remove_all(dir)
+
+	for effort in ([]string{"medium", "xhigh", "none ", ""}) {
+		settings_write_file(
+			fmt.tprintf("%s/settings.json", dir),
+			fmt.tprintf(`{"model":"m","api_key":"k","reasoning_effort":%q}`, effort),
+		)
+		_, err := load_settings(dir)
+		testing.expect_value(t, err.kind, apcore.Error_Kind.Usage)
+	}
+
+	settings_write_file(
+		fmt.tprintf("%s/settings.json", dir),
+		`{"model":"m","api_key":"k","reasoning_effort":"none"}`,
+	)
+	_, ok_err := load_settings(dir)
+	testing.expect_value(t, ok_err.kind, apcore.Error_Kind.None)
+
+	for body in ([]string{
+			`{"model":"m","api_key":"k","thinking":{"type":"auto"}}`,
+			`{"model":"m","api_key":"k","thinking":{}}`,
+			`{"model":"m","api_key":"k","thinking":true}`,
+			`{"model":"m","api_key":"k","thinking":{"type":1}}`,
+		}) {
+		settings_write_file(fmt.tprintf("%s/settings.json", dir), body)
+		_, err := load_settings(dir)
+		testing.expect_value(t, err.kind, apcore.Error_Kind.Usage)
+	}
+
+	// 显式 null 按缺失处理。
+	settings_write_file(
+		fmt.tprintf("%s/settings.json", dir),
+		`{"model":"m","api_key":"k","thinking":null}`,
+	)
+	null_loaded, null_err := load_settings(dir)
+	testing.expect_value(t, null_err.kind, apcore.Error_Kind.None)
+	_, null_set := null_loaded.sdk.thinking_enabled.?
+	testing.expect(t, !null_set)
+}
+
 // 配置文件按 JSON5 解析：.jsonc 的注释、尾逗号和块注释都合法。
 @(test)
 test_settings_jsonc_comments_and_trailing_comma :: proc(t: ^testing.T) {

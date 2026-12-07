@@ -102,13 +102,15 @@ handoff_run :: proc(
 	append(&all_messages, Chat_Message{role = ROLE_SYSTEM, content = handoff_prompt})
 	append(&all_messages, ..handoff_request_messages(context_in, req.focus_prompt, work))
 	request := Chat_Message_Request {
-		model         = req.model,
-		messages      = all_messages[:],
+		model            = req.model,
+		messages         = all_messages[:],
 		// 交接调用不带工具：它只产文本；输出上限取 handoff_max_tokens，
 		// 与 --max-tokens 无关。
-		tools         = nil,
-		max_tokens    = req.settings.handoff_max_tokens,
-		include_usage = req.settings.stream_include_usage,
+		tools            = nil,
+		max_tokens       = req.settings.handoff_max_tokens,
+		include_usage    = req.settings.stream_include_usage,
+		reasoning_effort = req.settings.reasoning_effort,
+		thinking_enabled = req.settings.thinking_enabled,
 	}
 
 	capture: One_Shot_Capture

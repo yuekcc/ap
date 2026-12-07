@@ -46,6 +46,8 @@ Odin 没有异步运行时。流式读取用阻塞 IO 加回调。
 | `max_tokens` | 单次响应上限，使用旧字段名。默认 `65536`（面向 64K 输出能力的模型） |
 | `stream` | 固定 `true` |
 | `stream_options` | `{"include_usage": true}`，仅当 `stream_include_usage` 为 true |
+| `reasoning_effort` | 思考强度，仅当 settings 配置了非空值；取 `none`/`low`/`high`/`max` |
+| `thinking` | `{"type":"enabled"}` 或 `{"type":"disabled"}`，仅当 settings 显式配置 |
 
 ```json
 {
@@ -69,7 +71,9 @@ Odin 没有异步运行时。流式读取用阻塞 IO 加回调。
   "parallel_tool_calls": false,
   "max_tokens": 65536,
   "stream": true,
-  "stream_options": {"include_usage": true}
+  "stream_options": {"include_usage": true},
+  "reasoning_effort": "high",
+  "thinking": {"type": "enabled"}
 }
 ```
 

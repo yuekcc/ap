@@ -33,6 +33,8 @@ $AP_CONFIG/settings.jsonc
 | `context_window_tokens` | `1048576` | 模型上下文窗口；`0` 关闭预算 |
 | `context_reserve_percent` | `5` | 余量占窗口的百分比，取值 0 到 100 |
 | `handoff_max_tokens` | `16384` | 生成交接文档那次调用的输出上限 |
+| `reasoning_effort` | 不发送 | 思考强度：`none`/`low`/`high`/`max` |
+| `thinking` | 不发送 | `{"type":"enabled"}` 或 `{"type":"disabled"}` |
 | `tui.enable_glow` | `false` | `ap-tui` 是否用外部 `glow` 渲染 assistant 文本 |
 
 ## 规则
@@ -45,7 +47,8 @@ $AP_CONFIG/settings.jsonc
 6. `max_steps`、`max_tokens`、两个超时和三个尺寸上限必须为正。
 7. `context_window_tokens` 必须非负。`0` 表示不设预算。
 8. 非零窗口必须大于 `max_tokens` 和 `handoff_max_tokens`，并且 `max_tokens + reserve` 必须小于窗口。
-9. `tui` 段由前端自行读取和校验，`ap` 不读取也不校验它的内部取值。
+9. `reasoning_effort` 只接受 `none`、`low`、`high`、`max`。`thinking.type` 只接受 `enabled` 或 `disabled`。
+10. `tui` 段由前端自行读取和校验，`ap` 不读取也不校验它的内部取值。
 
 `reserve` 的计算方式是：
 
@@ -81,6 +84,23 @@ target  = 1048576 - 65536 - 52428 = 930412
   "handoff_max_tokens": 4096
 }
 ```
+
+## 思考模式
+
+`reasoning_effort` 和 `thinking` 原样发给 chat completions 接口，作用于本次运行的每次模型调用（主循环、交接、会话标题）。两者都不写时，请求里不出现这两个字段，由服务端决定。
+
+```json
+{
+  "reasoning_effort": "high",
+  "thinking": {
+    "type": "enabled"
+  }
+}
+```
+
+- `reasoning_effort` 取 `none`、`low`、`high`、`max`。
+- `thinking.type` 取 `enabled` 或 `disabled`；写了 `thinking` 时它优先于 `reasoning_effort`。
+- 只写 `thinking.type` 为 `disabled` 就是关闭思考，不管 `reasoning_effort` 写的是什么。
 
 ## TUI
 

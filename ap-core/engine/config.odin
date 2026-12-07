@@ -22,6 +22,12 @@ Settings :: struct {
 	// 生成交接文档那次调用的 max_tokens。交接文本不需要 64K，所以单列一项；
 	// 与 --max-tokens 无关。
 	handoff_max_tokens:     int,
+	// 思考强度，原样发给 chat completions 的 reasoning_effort。空字符串表示
+	// 不发送该字段，交给服务端默认（当前实现默认开启思考）。
+	reasoning_effort:       string,
+	// 思考开关，对应 thinking.type。Nothing 表示不发送 thinking 字段；
+	// 设置后按接口规格优先于 reasoning_effort。
+	thinking_enabled:       Maybe(bool),
 }
 
 DEFAULT_BASE_URL :: "https://api.openai.com/v1"

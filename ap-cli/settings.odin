@@ -16,7 +16,7 @@ import "core:strings"
 // JSONC 宽（单引号字符串、十六进制、NaN/Infinity），这里接受超集而不另写
 // 一个去注释的预处理器。
 
-known_setting_keys := [16]string {
+known_setting_keys := [18]string {
 	"model",
 	"base_url",
 	"api_key",
@@ -32,6 +32,8 @@ known_setting_keys := [16]string {
 	"context_window_tokens",
 	"context_reserve_percent",
 	"handoff_max_tokens",
+	"reasoning_effort",
+	"thinking",
 	"tui",
 }
 
@@ -89,6 +91,44 @@ json_get_bool :: proc(obj: json.Object, path, key: string, out: ^bool) -> apcore
 	case json.Null:
 	case:
 		return apcore.errorf(.Usage, "%s: %q must be a boolean", path, key)
+	}
+	return apcore.ok_error()
+}
+
+VALID_REASONING_EFFORTS := [4]string {"none", "low", "high", "max"}
+
+// thinking 是嵌套对象：{"type": "enabled" | "disabled"}。缺省或显式 null
+// 表示不发送该字段，交给服务端；设置后按接口规格优先于 reasoning_effort。
+json_get_thinking :: proc(obj: json.Object, path: string, out: ^Maybe(bool)) -> apcore.Error {
+	value, exists := obj["thinking"]
+	if !exists {
+		return apcore.ok_error()
+	}
+	#partial switch v in value {
+	case json.Object:
+		type_value, has_type := v["type"]
+		if !has_type {
+			return apcore.errorf(.Usage, `%s: "thinking" must contain "type"`, path)
+		}
+		type_string, is_string := type_value.(json.String)
+		if !is_string {
+			return apcore.errorf(.Usage, `%s: "thinking.type" must be a string`, path)
+		}
+		switch string(type_string) {
+		case "enabled":
+			out^ = true
+		case "disabled":
+			out^ = false
+		case:
+			return apcore.errorf(
+				.Usage,
+				`%s: "thinking.type" must be "enabled" or "disabled"`,
+				path,
+			)
+		}
+	case json.Null:
+	case:
+		return apcore.errorf(.Usage, `%s: "thinking" must be an object like {"type":"enabled"}`, path)
 	}
 	return apcore.ok_error()
 }
@@ -234,6 +274,28 @@ load_settings :: proc(config_dir: string, require_api_key := true) -> (Loaded_Se
 		return loaded, err
 	}
 	if err := json_get_int(obj, loaded.path, "handoff_max_tokens", &loaded.sdk.handoff_max_tokens); !apcore.is_ok(err) {
+		return loaded, err
+	}
+	if err := json_get_string(obj, loaded.path, "reasoning_effort", &loaded.sdk.reasoning_effort); !apcore.is_ok(err) {
+		return loaded, err
+	}
+	if len(loaded.sdk.reasoning_effort) > 0 {
+		valid := false
+		for effort in VALID_REASONING_EFFORTS {
+			if loaded.sdk.reasoning_effort == effort {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			return loaded, apcore.errorf(
+				.Usage,
+				`%s: reasoning_effort must be one of "none", "low", "high", "max"`,
+				loaded.path,
+			)
+		}
+	}
+	if err := json_get_thinking(obj, loaded.path, &loaded.sdk.thinking_enabled); !apcore.is_ok(err) {
 		return loaded, err
 	}
 

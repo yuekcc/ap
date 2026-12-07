@@ -158,10 +158,17 @@ Chat_Message_Request :: struct {
 	tools:                []Tool_Def,
 	max_tokens:           int,
 	include_usage:        bool,
+	reasoning_effort:     string,
+	thinking_enabled:     Maybe(bool),
 }
 
 Chat_Stream_Options :: struct {
 	include_usage: bool,
+}
+
+// Chat_Thinking 是 thinking 字段的线格式；type 取 "enabled" 或 "disabled"。
+Chat_Thinking :: struct {
+	type: string `json:"type"`,
 }
 
 // Chat_Wire_Message 是实际发给 provider 的消息。content 用 json.Value 承载，
@@ -183,6 +190,8 @@ Chat_Request_Body :: struct {
 	max_tokens:          int `json:"max_tokens"`,
 	stream:              bool `json:"stream"`,
 	stream_options:      Maybe(Chat_Stream_Options) `json:"stream_options,omitempty"`,
+	reasoning_effort:    Maybe(string) `json:"reasoning_effort,omitempty"`,
+	thinking:            Maybe(Chat_Thinking) `json:"thinking,omitempty"`,
 }
 
 chat_message_content :: proc(content: Maybe(string)) -> json.Value {
@@ -294,6 +303,12 @@ build_chat_request_body :: proc(req: Chat_Message_Request) -> ([]byte, Error) {
 	}
 	if req.include_usage {
 		body.stream_options = Chat_Stream_Options{include_usage = true}
+	}
+	if len(req.reasoning_effort) > 0 {
+		body.reasoning_effort = req.reasoning_effort
+	}
+	if enabled, ok := req.thinking_enabled.?; ok {
+		body.thinking = Chat_Thinking{type = enabled ? "enabled" : "disabled"}
 	}
 	data, jerr := platform.json_marshal_utf8(body)
 	if jerr != nil {

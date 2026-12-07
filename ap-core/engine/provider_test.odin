@@ -324,6 +324,69 @@ test_chat_request_body_shape :: proc(t: ^testing.T) {
 	testing.expect(t, !has_options)
 }
 
+// 思考相关的两个字段只在配置了才出现在请求体里，且 thinking 的线格式是
+// {"type":"enabled"|"disabled"}。
+@(test)
+test_chat_request_body_thinking_fields :: proc(t: ^testing.T) {
+	messages := []Chat_Message{{role = "user", content = "hi"}}
+	plain, perr := build_chat_request_body({model = "m", messages = messages, max_tokens = 16})
+	testing.expect_value(t, perr.kind, Error_Kind.None)
+	plain_value, plain_parse := json.parse_string(string(plain), .JSON, true)
+	testing.expect_value(t, plain_parse, nil)
+	if plain_parse != nil {
+		return
+	}
+	defer json.destroy_value(plain_value)
+	plain_obj := plain_value.(json.Object)
+	_, has_effort := plain_obj["reasoning_effort"]
+	_, has_thinking := plain_obj["thinking"]
+	// 缺省时不发字段，保持旧请求体不变。
+	testing.expect(t, !has_effort)
+	testing.expect(t, !has_thinking)
+
+	body, berr := build_chat_request_body(
+		{
+			model = "m",
+			messages = messages,
+			max_tokens = 16,
+			reasoning_effort = "max",
+			thinking_enabled = true,
+		},
+	)
+	testing.expect_value(t, berr.kind, Error_Kind.None)
+	value, jerr := json.parse_string(string(body), .JSON, true)
+	testing.expect_value(t, jerr, nil)
+	if jerr != nil {
+		return
+	}
+	defer json.destroy_value(value)
+	obj := value.(json.Object)
+	json_expect(t, obj["reasoning_effort"], json.String("max"))
+	json_expect(t, obj["thinking"].(json.Object)["type"], json.String("enabled"))
+
+	// disabled 也是独立的一项：它显式关闭思考，比 reasoning_effort 优先。
+	disabled_body, derr := build_chat_request_body(
+		{
+			model = "m",
+			messages = messages,
+			max_tokens = 16,
+			thinking_enabled = false,
+		},
+	)
+	testing.expect_value(t, derr.kind, Error_Kind.None)
+	disabled_value, disabled_parse := json.parse_string(string(disabled_body), .JSON, true)
+	testing.expect_value(t, disabled_parse, nil)
+	if disabled_parse != nil {
+		return
+	}
+	defer json.destroy_value(disabled_value)
+	json_expect(
+		t,
+		disabled_value.(json.Object)["thinking"].(json.Object)["type"],
+		json.String("disabled"),
+	)
+}
+
 @(test)
 test_chat_request_body_images_become_user_message :: proc(t: ^testing.T) {
 	messages := []Chat_Message {

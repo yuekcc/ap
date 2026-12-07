@@ -875,6 +875,8 @@ loop_run_turn :: proc(l: ^Loop, prompt: string) -> (result: Loop_Result) {
 			tools = tools,
 			max_tokens = l.max_tokens,
 			include_usage = l.settings.stream_include_usage,
+			reasoning_effort = l.settings.reasoning_effort,
+			thinking_enabled = l.settings.thinking_enabled,
 		}
 		sink := Stream_Sink{user = l, on_event = loop_provider_event}
 		l.last_request_estimate = request_raw_estimate(context_in)
