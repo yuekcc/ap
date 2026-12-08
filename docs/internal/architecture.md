@@ -47,7 +47,7 @@ ap 本体只有一条控制流。一个 turn 内按顺序执行 step 和工具�
 | `session.odin` | 新会话、恢复、fork 的解析，冻结值与 `session_start`、`session_end` |
 | `loop.odin` | turn/step 状态机、重试决策、取消路径、工具执行编排、事件追加 |
 | `context.odin` | transcript 到 messages 的投影、system prompt 组装、blob 解引用 |
-| `provider.odin`、`sse.odin` | OpenAI chat completions 请求、SSE 解析、tool call 组装、usage、错误归一；HTTP 传输在 `platform` |
+| `provider.odin`、`sse.odin` | Anthropic Messages API 请求、SSE 解析、事件与 tool call 组装、usage、错误归一；HTTP 传输在 `platform` |
 | `transcript.odin` | 事件追加与读取、最后一个 `session_start` 的定位、fork 与恢复 |
 | `errors.odin`、`config.odin` | 错误值、`Settings` 与默认值 |
 | `prompts/system.md` | 编译期内嵌的基础 system prompt |
@@ -358,7 +358,7 @@ resolve_agent_bin :: proc(configured: Maybe(string)) -> (string, Error)
 长对话的内存峰值随 transcript 大小线性增长，不随 step 数平方增长。
 
 1. 每个 step 的中间量整体回收。`context_build_in` 与 `registry_definitions_in` 的输出，以及拼好的 messages，都放进 `Step_Arena`，step 结束时销毁，提前 return 的路径也一样。序列化后的请求体在 `provider_stream` 内单独分配，并在返回前释放。
-2. 每个 SSE chunk 的解析结果及时释放。`assembler_feed` 每轮解析出的 JSON 树在返回前销毁。需要留下的 `message_id`、`model`、`finish_reason`、tool call 的 `id` 与 `name` 先复制到 assembler 自己的 arena。
+2. 每个 SSE 事件的解析结果及时释放。`assembler_feed` 每轮解析出的事件结构在返回前销毁。需要留下的 `message_id`、`model`、`stop_reason`、thinking 签名、tool call 的 `id` 与 `name` 先复制到 assembler 自己的 arena。
 3. 序列化中间结果用完就放。`json_marshal_utf8` 的 Unicode 还原缓冲、`flatten_event_json` 的临时行只在一次调用内有效。`Transcript_Event.line` 是单独 clone 的副本。已知事件类型的 `type` 使用静态字面量，调用方不需要释放。
 4. 所有权归持有者。`Loop` 只释放自己追加的行，`initial_event_count` 之前的事件属于 `Session.events`。`Loop.last_text` 在 `loop_destroy` 释放。`Loop_Result.result_text` 是独立副本，归调用方释放。provider 借出的 `message_id` 与 tool call 字段由 loop 自己 clone。
 5. `message_id` 与 tool call 分开释放。`message_end` 落盘前必须还能读到 `current_message_id`，所以收养 tool call 时不能顺手释放 id；否则写进 transcript 的 `message_id` 来自已释放内存。

@@ -28,7 +28,6 @@ test_settings_defaults_and_defaults_file :: proc(t: ^testing.T) {
 	testing.expect_value(t, loaded.sdk.max_steps, 100)
 	testing.expect_value(t, loaded.sdk.max_tokens, 65536)
 	testing.expect_value(t, loaded.sdk.context_window_tokens, 1048576)
-	testing.expect_value(t, loaded.sdk.stream_include_usage, true)
 	testing.expect_value(t, loaded.tool.tool_timeout_ms, 120000)
 	testing.expect_value(t, loaded.tool.max_capture_bytes, 67108864)
 	testing.expect_value(t, loaded.tool.image_input, false)
@@ -260,40 +259,24 @@ test_settings_context_window_override_validation :: proc(t: ^testing.T) {
 	testing.expect_value(t, validate_context_budget(settings).kind, apcore.Error_Kind.None)
 }
 
-// 思考相关的两个字段：缺省时不发，显式写入时原样落到 SDK Settings。
+// reasoning_effort 是唯一的思考开关：缺省 max，显式写入时原样落到 SDK Settings。
 @(test)
-test_settings_thinking_fields :: proc(t: ^testing.T) {
+test_settings_reasoning_effort :: proc(t: ^testing.T) {
 	dir := cli_temp_dir(t, "settings-thinking")
 	defer os.remove_all(dir)
 
-	// 缺省时不配置，由服务端决定。
 	settings_write_file(fmt.tprintf("%s/settings.json", dir), `{"model":"m","api_key":"k"}`)
 	loaded, err := load_settings(dir)
 	testing.expect_value(t, err.kind, apcore.Error_Kind.None)
-	testing.expect_value(t, loaded.sdk.reasoning_effort, "")
-	_, thinking_set := loaded.sdk.thinking_enabled.?
-	testing.expect(t, !thinking_set)
+	testing.expect_value(t, loaded.sdk.reasoning_effort, "max")
 
 	settings_write_file(
 		fmt.tprintf("%s/settings.json", dir),
-		`{"model":"m","api_key":"k","reasoning_effort":"max","thinking":{"type":"enabled"}}`,
+		`{"model":"m","api_key":"k","reasoning_effort":"none"}`,
 	)
-	configured, err2 := load_settings(dir)
+	disabled, err2 := load_settings(dir)
 	testing.expect_value(t, err2.kind, apcore.Error_Kind.None)
-	testing.expect_value(t, configured.sdk.reasoning_effort, "max")
-	thinking, thinking_ok := configured.sdk.thinking_enabled.?
-	testing.expect(t, thinking_ok)
-	testing.expect_value(t, thinking, true)
-
-	settings_write_file(
-		fmt.tprintf("%s/settings.json", dir),
-		`{"model":"m","api_key":"k","thinking":{"type":"disabled"}}`,
-	)
-	disabled, err3 := load_settings(dir)
-	testing.expect_value(t, err3.kind, apcore.Error_Kind.None)
-	disabled_value, disabled_ok := disabled.sdk.thinking_enabled.?
-	testing.expect(t, disabled_ok)
-	testing.expect_value(t, disabled_value, false)
+	testing.expect_value(t, disabled.sdk.reasoning_effort, "none")
 }
 
 // 非法取值必须在启动阶段报 Usage 错误，不能透传给 provider 等它回 400。
@@ -317,27 +300,6 @@ test_settings_thinking_invalid_values :: proc(t: ^testing.T) {
 	)
 	_, ok_err := load_settings(dir)
 	testing.expect_value(t, ok_err.kind, apcore.Error_Kind.None)
-
-	for body in ([]string{
-			`{"model":"m","api_key":"k","thinking":{"type":"auto"}}`,
-			`{"model":"m","api_key":"k","thinking":{}}`,
-			`{"model":"m","api_key":"k","thinking":true}`,
-			`{"model":"m","api_key":"k","thinking":{"type":1}}`,
-		}) {
-		settings_write_file(fmt.tprintf("%s/settings.json", dir), body)
-		_, err := load_settings(dir)
-		testing.expect_value(t, err.kind, apcore.Error_Kind.Usage)
-	}
-
-	// 显式 null 按缺失处理。
-	settings_write_file(
-		fmt.tprintf("%s/settings.json", dir),
-		`{"model":"m","api_key":"k","thinking":null}`,
-	)
-	null_loaded, null_err := load_settings(dir)
-	testing.expect_value(t, null_err.kind, apcore.Error_Kind.None)
-	_, null_set := null_loaded.sdk.thinking_enabled.?
-	testing.expect(t, !null_set)
 }
 
 // 配置文件按 JSON5 解析：.jsonc 的注释、尾逗号和块注释都合法。

@@ -263,7 +263,7 @@ Windows 还要清理管道继承标志。启动子进程前，对前端自己保
 5. **历史**：重启后能从 transcript 重建消息、工具卡片和 blob 引用。重叠事件按 `seq` 去重。
 6. **异常退出**：非 0 退出时展示 stderr 尾部。缺少 `turn_end` 时 `stop_reason` 回退正确。
 7. **路径**：Windows 的大小写和分隔符变体落到同一个 project hash。跨目录使用 `-s` 失败并给出清晰提示。
-8. **真实链路**：用本地 OpenAI 兼容端点跑一轮，确认文本增量、工具调用、`turn_end`、`session_end` 和 usage 都能落地。
+8. **真实链路**：用本地 Messages API 兼容端点跑一轮，确认文本增量、工具调用、`turn_end`、`session_end` 和 usage 都能落地。
 
 **结果**：八项全部通过后，新前端满足进程边界的集成契约。
 

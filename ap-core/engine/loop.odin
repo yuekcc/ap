@@ -384,6 +384,10 @@ loop_write_message_end :: proc(l: ^Loop, end: Provider_Message_End) -> Error {
 	if len(end.reasoning) > 0 {
 		var_reasoning = end.reasoning
 	}
+	var_signature: Maybe(string)
+	if len(end.reasoning_signature) > 0 {
+		var_signature = end.reasoning_signature
+	}
 	h := make_header(l.store, EVENT_MESSAGE_END)
 	ev := Message_End_Event {
 		header = h,
@@ -393,6 +397,7 @@ loop_write_message_end :: proc(l: ^Loop, end: Provider_Message_End) -> Error {
 		stop_reason = stop_reason_string(end.stop_reason),
 		usage = var_usage,
 		reasoning = var_reasoning,
+		reasoning_signature = var_signature,
 	}
 	if err := loop_append(l, ev, h); !is_ok(err) {
 		return err
@@ -874,9 +879,7 @@ loop_run_turn :: proc(l: ^Loop, prompt: string) -> (result: Loop_Result) {
 			messages = all_messages[:],
 			tools = tools,
 			max_tokens = l.max_tokens,
-			include_usage = l.settings.stream_include_usage,
 			reasoning_effort = l.settings.reasoning_effort,
-			thinking_enabled = l.settings.thinking_enabled,
 		}
 		sink := Stream_Sink{user = l, on_event = loop_provider_event}
 		l.last_request_estimate = request_raw_estimate(context_in)

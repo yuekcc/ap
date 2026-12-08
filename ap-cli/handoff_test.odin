@@ -27,7 +27,6 @@ handoff_test_env :: proc(t: ^testing.T, dir: string) -> apcore.Env {
 				max_tokens = 1024,
 				llm_timeout_ms = 1000,
 				blob_threshold_bytes = 4096,
-				stream_include_usage = true,
 				context_window_tokens = 100000,
 			},
 			tools = make([]apcore.Tool, 0),

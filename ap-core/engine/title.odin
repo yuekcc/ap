@@ -119,9 +119,7 @@ session_title_generate :: proc(
 		// 标题调用不带工具：它只产一行文本。
 		tools            = nil,
 		max_tokens       = TITLE_MAX_TOKENS,
-		include_usage    = s.settings.stream_include_usage,
 		reasoning_effort = s.settings.reasoning_effort,
-		thinking_enabled = s.settings.thinking_enabled,
 	}
 	provider := provider_init(s.settings)
 	call := s.provider_call

@@ -83,7 +83,7 @@ user_message
 | `role` | string | 固定为 `system` |
 | `cwd` | string | 创建时的规范化项目根 |
 | `model` | string | 冻结的模型 id |
-| `provider` | string | 固定为 `openai-chat-completions` |
+| `provider` | string | 固定为 `anthropic-messages` |
 | `agent_name` | string | agent 标签 |
 | `resumed_from` | string 或 null | 新 session 为 null，恢复指向自身，fork 指向源 |
 | `tools` | array 或 null | 冻结的生效工具列表 |
@@ -199,7 +199,7 @@ assistant 消息只在开始与结束时落盘。流式增量只用于展示，�
 | 事件 | 字段 | 说明 |
 | --- | --- | --- |
 | `message_start` | `message_id`、`role`、`model` | `role` 固定为 `assistant` |
-| `message_end` | `message_id`、`role`、`content`、`stop_reason`、`usage`、`reasoning` | `usage` 与 `reasoning` 可为 `null` |
+| `message_end` | `message_id`、`role`、`content`、`stop_reason`、`usage`、`reasoning`、`reasoning_signature` | `usage`、`reasoning` 与 `reasoning_signature` 可为 `null` |
 
 `content` 是内容块数组。文本块在前，`tool_use` 块按 provider 响应顺序在后。
 
@@ -213,7 +213,7 @@ assistant 消息只在开始与结束时落盘。流式增量只用于展示，�
 约定：
 
 1. `message_id` 优先使用 provider 返回的 id。缺失时由 Loop 生成 UUID。同一条消息的 `message_start` 与 `message_end` 必须用同一个 `message_id`：`message_end` 补齐 id 时不覆盖已经写入 `message_start` 的值。
-2. `reasoning` 保存 provider 返回的推理内容。下一轮作为 assistant 消息的 `reasoning_content` 回传。
+2. `reasoning` 保存 provider 返回的推理内容，`reasoning_signature` 保存 thinking 块的不透明签名。下一轮回传时二者组成 thinking 块；缺签名时服务端可能找不到思考内容而报 400。
 3. 被取消的消息仍写 `message_end`，`stop_reason` 为 `cancelled`，内容只包含本次尝试已收到的文本，`usage` 与 `reasoning` 为 `null`。该消息不进入下一轮上下文。
 4. 重试丢弃的尝试不写 `message_end`。它可能留下只有 `message_start` 的消息，投影时忽略。
 5. tool result 不建 message 事件，从 `tool_execution_end` 投影。

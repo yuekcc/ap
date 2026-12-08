@@ -118,7 +118,7 @@ approved = 每名成员 status == "ok" 且 veto == false
 
 ## 配置
 
-`magi-cli` 和 ap 共用配置文件，读取 `model`、`base_url`、`api_key`、`max_tokens`、`llm_timeout_ms`、`blob_threshold_bytes` 和 `stream_include_usage`。不读 `max_steps`，成员固定每个 turn 最多一次模型调用。
+`magi-cli` 和 ap 共用配置文件，读取 `model`、`base_url`、`api_key`、`max_tokens`、`llm_timeout_ms`、`blob_threshold_bytes`。不读 `max_steps`，成员固定每个 turn 最多一次模型调用。
 
 它不读 `SYSTEM.md`、`AGENTS.md`、技能目录或代理定义。`--model` 和 `--max-tokens` 可以覆盖配置。
 

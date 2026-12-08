@@ -58,7 +58,7 @@ test_project_messages_preserves_reasoning_and_tool_order :: proc(t: ^testing.T) 
 		test_event("user_message", `{"type":"user_message","content":"hi"}`),
 		test_event(
 			"message_end",
-			`{"type":"message_end","message_id":"m1","role":"assistant","content":[{"type":"text","text":"checking"},{"type":"tool_use","id":"call_2","name":"bash","input":{"command":"b"}},{"type":"tool_use","id":"call_1","name":"bash","input":{"command":"a"}}],"stop_reason":"tool_use","reasoning":"think step"}`,
+			`{"type":"message_end","message_id":"m1","role":"assistant","content":[{"type":"text","text":"checking"},{"type":"tool_use","id":"call_2","name":"bash","input":{"command":"b"}},{"type":"tool_use","id":"call_1","name":"bash","input":{"command":"a"}}],"stop_reason":"tool_use","reasoning":"think step","reasoning_signature":"sig-9"}`,
 		),
 		test_event(
 			"tool_execution_end",
@@ -74,6 +74,8 @@ test_project_messages_preserves_reasoning_and_tool_order :: proc(t: ^testing.T) 
 	testing.expect_value(t, len(messages), 4)
 	testing.expect_value(t, messages[1].role, "assistant")
 	testing.expect_value(t, messages[1].reasoning_content.?, "think step")
+	// thinking 签名必须跟着投影走，下一轮回传给服务端。
+	testing.expect_value(t, messages[1].reasoning_signature, "sig-9")
 	testing.expect_value(t, len(messages[1].tool_calls), 2)
 	testing.expect_value(t, messages[1].tool_calls[0].id, "call_2")
 	testing.expect_value(t, messages[1].tool_calls[1].id, "call_1")

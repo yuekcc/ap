@@ -44,7 +44,7 @@ $AP_CONFIG/
 | 技能 | 放在 `SKILL.md` 里的 Markdown 指令包 |
 | 代理 | 预设的提示词和工具白名单，定义文件在 `agents/` |
 | handoff | 用户显式执行 `--handoff` 时生成、交给新会话的交接文档 |
-| provider | 模型接口适配层，当前只支持 OpenAI chat completions |
+| provider | 模型接口适配层，当前只支持 Anthropic Messages API |
 | stream event | 只写 stdout、不落盘的临时事件 |
 | transcript event | 追加到 transcript 的持久事件 |
 

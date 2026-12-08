@@ -221,7 +221,7 @@ estimated = estimate_tokens(当前请求) * ratio_percent / 100
   - 冻结 prompt 是稳定前缀，与主请求共用同一段字节。本次不带 `tools`，所以缓存不一定全部命中，但也不会因为改写前缀而全量失效。
 - messages = **省略后的投影**（不是完整 transcript，模型也读不完）。用同一套省略规则，把 `limit_tokens` 设为 `context_window_tokens - handoff_max_tokens - context_window_tokens * context_reserve_percent / 100`；system 消息本身也计入这个预算。
 - 可选的聚焦提示词：`--handoff "<prompt>"` 的 prompt 作为最后一条 `user` 消息附上，告诉模型下一次会话要做什么。同一条文本随后也是新 session 的第一个 turn，不需要两份（见「新 session」）。
-- `max_tokens = handoff_max_tokens`，`include_usage` 跟随 `stream_include_usage`。
+- `max_tokens = handoff_max_tokens`，usage 由响应直接给出。
 - 只尝试一次，不重试。失败时写 `error(scope=llm, kind=<原错误>, message="handoff failed: ...")` 并按现有路径结束（`--no-handoff` 的行为）。
 - 输出正文直接作为交接文档，不改写、不重排、不加包装。输出为空视为失败。
 

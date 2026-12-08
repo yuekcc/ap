@@ -221,7 +221,7 @@ continue with -s <session_id>
 ```jsonc
 {
   "model": "<model_id>",                    // 必填
-  "base_url": "https://api.openai.com/v1",  // 可选，默认官方地址
+  "base_url": "https://api.deepseek.com/anthropic", // 可选，默认官方地址
   "api_key": "<api_key>",                   // 与环境变量二选一
 
   "max_steps": 100,                         // 单个 turn 的最大 step 数
@@ -232,10 +232,10 @@ continue with -s <session_id>
   "max_capture_bytes": 67108864,            // 单次工具输出硬上限
   "image_input": false,                     // read_file 是否返回图片附件
   "image_max_bytes": 5242880,               // 单张图片上限
-  "stream_include_usage": true,             // 请求 stream_options.include_usage
   "context_window_tokens": 1048576,         // 模型上下文窗口，0 表示不设预算
   "context_reserve_percent": 5,             // 余量占窗口的百分比，0 表示不留
-  "handoff_max_tokens": 16384               // 生成交接文档那次调用的 max_tokens
+  "handoff_max_tokens": 16384,              // 生成交接文档那次调用的 max_tokens
+  "reasoning_effort": "max"                 // 思考开关与强度，none 关闭
 }
 ```
 
@@ -256,7 +256,7 @@ continue with -s <session_id>
 | 字段 | 归属 |
 | --- | --- |
 | `model`、`base_url`、`api_key` | SDK provider |
-| `max_steps`、`max_tokens`、`blob_threshold_bytes`、`stream_include_usage`、`context_window_tokens`、`context_reserve_percent`、`handoff_max_tokens` | SDK loop |
+| `max_steps`、`max_tokens`、`blob_threshold_bytes`、`context_window_tokens`、`context_reserve_percent`、`handoff_max_tokens`、`reasoning_effort` | SDK loop |
 | `llm_timeout_ms` | SDK provider |
 | `tool_timeout_ms`、`max_capture_bytes`、`image_input`、`image_max_bytes` | 应用层 `Tool_Config` |
 

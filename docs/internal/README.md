@@ -52,12 +52,12 @@ ap 是用 Odin 写的 coding agent。输入一条提示词，它进入 ReAct 循
 | 大输出 | 超过 `blob_threshold_bytes` 写 blob，默认 102400 字节 | [tools.md](tools.md) |
 | 诊断日志 | stderr 加 `$AP_CONFIG/logs/app-YYYY-MM-DD.log`，默认 warning 及以上 | [cli-and-config.md](cli-and-config.md) |
 | 上下文 | 面向 1M 窗口做 token 预算：本地估算加 usage 校准，接近窗口先省略较早的大工具输出；达到 90% 写 `context_warning`。交接由用户显式 `--handoff`，引擎不自动交接。不做对话压缩与消息级淘汰 | [context-management.md](context-management.md) |
-| 图片输入 | `read_file` 在 `image_input=true` 时把 PNG/JPEG/GIF/WebP 写入 blob，provider 以合成 user 图片消息发送 | [tools.md](tools.md) |
+| 图片输入 | `read_file` 在 `image_input=true` 时把 PNG/JPEG/GIF/WebP 写入 blob，provider 以 `tool_result` 里的 image 块发送 | [tools.md](tools.md) |
 | 恢复 | 以 transcript 为准，system prompt、model、agent、cwd 与工具集冻结 | [react-loop-and-session.md](react-loop-and-session.md) |
 | 记忆与注入 | `AGENTS.md` 分层注入，`SYSTEM.md` 可替换基础段，`--no-agents-md` 与 `--no-skills` 可裁剪 | [context-management.md](context-management.md) |
 | 技能 | 只发现并注入清单，正文按需读取 | [skills.md](skills.md) |
 | MAGI | 三名角色独立投票，一票否决，成员失败按否决处理 | [magi.md](magi.md) |
-| Provider 与协议 | 只支持 OpenAI chat completions，前端用 `stream-json`，事件带 `v: 2` | [provider.md](provider.md) |
+| Provider 与协议 | 只支持 Anthropic Messages API，前端用 `stream-json`，事件带 `v: 2` | [provider.md](provider.md) |
 
 循环粒度固定为两级。turn 从一条提示词开始，到循环终止为止。step 是一次逻辑 LLM 调用，重试不增加 step。事件与恢复规则见 [react-loop-and-session.md](react-loop-and-session.md)。
 
@@ -72,7 +72,7 @@ ap 是用 Odin 写的 coding agent。输入一条提示词，它进入 ReAct 循
 - **tool call**：模型响应中要求执行工具的请求，包含工具名与参数。
 - **工具执行**：ap 对单个 tool call 的本地执行过程。
 - **skill**：放在 `SKILL.md` 里的 Markdown 指令包。ap 把元数据清单注入 system prompt，正文由模型按需读取。
-- **provider**：模型接口的适配层。当前只有 OpenAI chat completions。
+- **provider**：模型接口的适配层。当前只有 Anthropic Messages API。
 - **stream event**：写到 stdout、但不落盘的临时事件，例如增量文本和工具输出片段。
 - **transcript event**：追加到 transcript 的持久事件。
 
@@ -106,7 +106,7 @@ cmd/magi-cli ──► magi ──► apcore ──► engine
 | [cli-and-config.md](cli-and-config.md) | 参数、输出、配置、存储布局、项目识别 | 规格 |
 | [react-loop-and-session.md](react-loop-and-session.md) | turn/step、事件 schema、恢复与 fork | 规格 |
 | [context-management.md](context-management.md) | system prompt、记忆、消息投影 | 规格 |
-| [provider.md](provider.md) | OpenAI 适配、SSE、usage、错误映射 | 规格 |
+| [provider.md](provider.md) | Messages API 适配、SSE、usage、错误映射 | 规格 |
 | [tools.md](tools.md) | 内置工具的参数、结果、blob 与进程边界 | 规格 |
 | [skills.md](skills.md) | 技能发现、`SKILL.md` 格式、提示词注入 | 规格 |
 | [tui.md](tui.md) | `ap-tui` 的进程模型、渲染、输入与命令 | 规格 |

@@ -108,9 +108,7 @@ handoff_run :: proc(
 		// 与 --max-tokens 无关。
 		tools            = nil,
 		max_tokens       = req.settings.handoff_max_tokens,
-		include_usage    = req.settings.stream_include_usage,
 		reasoning_effort = req.settings.reasoning_effort,
-		thinking_enabled = req.settings.thinking_enabled,
 	}
 
 	capture: One_Shot_Capture

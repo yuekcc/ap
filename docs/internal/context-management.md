@@ -111,13 +111,13 @@ agent 文件的正文以 `## Agent definition (<name>)` 追加。正文只补充
 
 带预算的投影是 `(transcript, budget)` 的纯函数：`context_build_budgeted` 额外接收工具定义估算值与两个显式参数，不读环境、不读时钟、不做 IO 决策。详见下文「token 预算」与「工具结果省略」。
 
-Provider 请求中的 messages 由一条 `role=system` 消息加投影结果组成。system 消息的内容来自最后一个 `session_start`。
+Provider 请求中的 messages 由一条 `role=system` 消息加投影结果组成。system 消息的内容来自最后一个 `session_start`。provider 把它拆成顶层 `system` 字段，消息列表里只留对话轮次。
 
 | 事件 | 投影 |
 | --- | --- |
 | `user_message` | 一条 `role=user` 消息 |
 | `message_end`，`stop_reason` 不是 `cancelled` | 一条 `role=assistant` 消息 |
-| `tool_execution_end` | 一条 `role=tool` 消息，跟在要求它的 assistant 消息后；provider 序列化时有图片会再展开成一条合成 `role=user` 图片消息 |
+| `tool_execution_end` | 一条 `role=tool` 消息，跟在要求它的 assistant 消息后；provider 序列化时把图片放进同一个 `tool_result` 块 |
 | `session_start` | 不进入 messages，只提供 system prompt |
 | `handoff` | 不进入 messages，只提供交接文档 |
 | `message_start`、`step_start`、`turn_start`、`turn_end`、`error`、`cancel`、`session_end` | 忽略 |
@@ -127,7 +127,7 @@ assistant 消息的构造规则：
 1. 遍历 `content` 块。`text` 块按出现顺序收集，非空文本用 `\n` 连接为 `content`。
 2. `tool_use` 块必须有非空 `id` 与 `name`，并且存在同 id 的 `tool_execution_end`。否则丢弃该块。
 3. 没有任何可用文本与 `tool_use` 的 assistant 消息不提交。
-4. 有 `reasoning` 时写入 `reasoning_content`。
+4. 有 `reasoning` 时写入 `reasoning_content`，有 `reasoning_signature` 时一并带上；provider 序列化成带签名的 thinking 块。
 5. `tool_calls` 按 `tool_use` 块在消息内的顺序排列。`arguments` 是参数对象的 JSON 字符串。
 6. 每个保留的 `tool_call` 后立即追加一条 `role=tool` 消息，顺序与 `tool_calls` 相同。
 
@@ -150,7 +150,7 @@ blob 缺失、sha256 不匹配或读取失败时，组装返回 `.Usage` 错误�
 3. 孤立的结果不被使用。它不会产生 tool 消息，也不会写修复事件。
 4. `stop_reason=cancelled` 的 assistant 消息整体跳过。它的 tool result 因此成为孤立结果。
 5. 连续的 `user` 消息合并。两边都有内容时用 `\n` 连接，否则保留有内容的一条。
-6. 连续的 `assistant` 消息合并。两边都有非空文本时用 `\n` 连接。左边没有内容时取右边。`reasoning_content` 同理。`tool_calls` 依次追加。
+6. 连续的 `assistant` 消息合并。两边都有非空文本时用 `\n` 连接。左边没有内容时取右边。`reasoning_content` 同理，`reasoning_signature` 取第一个非空值。`tool_calls` 依次追加。
 7. `tool` 消息不合并，也不与其它角色合并。
 8. 合并只发生在投影结果里，不修改 transcript。
 
@@ -158,7 +158,7 @@ blob 缺失、sha256 不匹配或读取失败时，组装返回 `.Usage` 错误�
 
 - `ok: true`：使用 `content` 或 `content_ref` 的完整内容。空内容就是空字符串。
 - `ok: false`：使用 `error`。`error` 缺失时写 `tool failed`。存在部分输出时，在错误文本后用 `\n` 拼接内容。
-- `images`：只在 `ok: true` 时读取对应 blob，附加到同一条 tool 消息。provider 序列化时图片展开成紧随其后的合成 user 消息。
+- `images`：只在 `ok: true` 时读取对应 blob，附加到同一条 tool 消息。provider 序列化时图片放进同一个 `tool_result` 块的 `content` 数组。
 - `metadata`、`duration_ms`、`exit_code` 不进入 messages。
 
 ## token 预算
@@ -288,7 +288,7 @@ transcript 只追加，所以第 N 步发出的 messages 一定是第 N+1 步 me
 - 提示词：`ap-core/engine/prompts/handoff.md`，编译期 `#load` 内嵌，与 `system.md` 同机制。
 - system 消息 = 本 session 冻结的 system prompt + `\n` + `handoff.md` 全文。拼在后面而不是替换：技能清单与 `AGENTS.md` 硬约束只在冻结 prompt 里；冻结 prompt 是稳定前缀，与主请求共用同一段字节。
 - messages = 省略后的投影，加上可选的聚焦提示词（`--handoff "<prompt>"` 的那段文本）作为最后一条 `user` 消息。投影的预算是 `context_window_tokens - handoff_max_tokens - reserve`，其中 `reserve` 是同一个窗口余量（默认 `52428`）；system 消息本身也计入。
-- `max_tokens = handoff_max_tokens`（默认 `16384`），不取 `--max-tokens`。`include_usage` 跟随 `stream_include_usage`。
+- `max_tokens = handoff_max_tokens`（默认 `16384`），不取 `--max-tokens`。usage 总在响应的 `message_delta` 里返回。
 - 只尝试一次，不重试。失败时写 `error(scope=llm, kind=<原错误>, message="handoff failed: ...")`，按普通 provider 错误结束，退出 3。
 - 输出正文直接作为交接文档，不改写、不重排、不加包装。输出为空视为失败。
 - 交接文档的语言跟随对话所用的语言，代码标识符、路径与命令保持原文。

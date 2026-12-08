@@ -169,7 +169,7 @@ flowchart LR
     BROWSER["浏览器<br/>ES module 前端"]
     MAGI["magi-cli 进程<br/>magi → apcore"]
     SHELL["bash 子进程<br/>（bash 工具）"]
-    LLM["LLM Provider<br/>OpenAI chat completions"]
+    LLM["LLM Provider<br/>Anthropic Messages API"]
 
     USER -->|"命令行参数 + 提示词"| CLI
     TUI -->|"spawn: --print0 --output-format stream-json<br/>提示词走 stdin"| CLI

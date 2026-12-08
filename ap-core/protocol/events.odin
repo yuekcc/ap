@@ -108,6 +108,9 @@ Message_End_Event :: struct {
 	stop_reason: string,
 	usage:       Maybe(Usage),
 	reasoning:   Maybe(string) `json:"reasoning"`,
+	// Messages API 的 thinking 签名。回传给服务端时与 reasoning 一起组成
+	// thinking 块；没有推理内容时为 null。
+	reasoning_signature: Maybe(string) `json:"reasoning_signature"`,
 }
 
 Tool_Execution_Start_Event :: struct {

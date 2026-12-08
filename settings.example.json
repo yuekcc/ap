@@ -1,6 +1,6 @@
 {
   "model": "your-model",
-  "base_url": "https://api.openai.com/v1",
+  "base_url": "https://api.deepseek.com/anthropic",
   "api_key": "sk-your-key",
   "max_steps": 100,
   "max_tokens": 65536,
@@ -10,14 +10,10 @@
   "max_capture_bytes": 67108864,
   "image_input": false,
   "image_max_bytes": 5242880,
-  "stream_include_usage": true,
   "context_window_tokens": 1048576,
   "context_reserve_percent": 5,
   "handoff_max_tokens": 16384,
-  "reasoning_effort": "high",
-  "thinking": {
-    "type": "enabled"
-  },
+  "reasoning_effort": "max",
   "tui": {
     "enable_glow": false
   }

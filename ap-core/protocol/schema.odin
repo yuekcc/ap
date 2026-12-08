@@ -4,7 +4,7 @@ package protocol
 // 这个包只依赖 core，不放任何本地包逻辑。
 
 SCHEMA_VERSION :: 2
-PROVIDER_NAME :: "openai-chat-completions"
+PROVIDER_NAME :: "anthropic-messages"
 
 // transcript/stream 事件的公共信封字段。
 //

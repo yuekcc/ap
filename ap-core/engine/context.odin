@@ -35,6 +35,9 @@ Chat_Message :: struct {
 	role:              string,
 	content:           Maybe(string) `json:"content"`,
 	reasoning_content: Maybe(string) `json:"reasoning_content,omitempty"`,
+	// Messages API 的 thinking 签名。不参与序列化：投影只在本进程内把它
+	// 传到 provider，再由 provider 拼成 thinking 块。
+	reasoning_signature: string `json:"-"`,
 	tool_calls:        []Chat_Tool_Call `json:"tool_calls,omitempty"`,
 	tool_call_id:      Maybe(string) `json:"tool_call_id,omitempty"`,
 	images:            []Chat_Image `json:"-"`,
@@ -353,6 +356,9 @@ project_messages_with_slots_in :: proc(
 			if reasoning, has_reasoning := end.reasoning.?; has_reasoning && len(reasoning) > 0 {
 				msg.reasoning_content = reasoning
 			}
+			if signature, has_signature := end.reasoning_signature.?; has_signature {
+				msg.reasoning_signature = signature
+			}
 			if len(text_parts) > 0 {
 				msg.content = strings.join(text_parts[:], NEWLINE_SEP, allocator)
 			}
@@ -419,6 +425,9 @@ append_chat_message :: proc(messages: ^[dynamic]Chat_Message, msg: Chat_Message)
 	case ROLE_ASSISTANT:
 		append_message_text(&last.content, msg.content)
 		append_message_text(&last.reasoning_content, msg.reasoning_content)
+		if len(last.reasoning_signature) == 0 {
+			last.reasoning_signature = msg.reasoning_signature
+		}
 		if len(msg.tool_calls) > 0 {
 			tools := make([dynamic]Chat_Tool_Call, 0, len(last.tool_calls) + len(msg.tool_calls))
 			append(&tools, ..last.tool_calls)

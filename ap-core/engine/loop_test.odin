@@ -25,6 +25,8 @@ Fake_Response :: struct {
 	usage:       Usage,
 	error:       Provider_Error,
 	emit_text:   bool,
+	reasoning:   string,
+	reasoning_signature: string,
 }
 
 Fake_Provider :: struct {
@@ -77,6 +79,8 @@ fake_provider_call :: proc(
 			stop_reason = response.stop,
 			usage = response.usage,
 			tool_calls = calls[:],
+			reasoning = response.reasoning,
+			reasoning_signature = response.reasoning_signature,
 			text = response.text,
 		},
 	)
@@ -363,6 +367,37 @@ test_loop_text_stop :: proc(t: ^testing.T) {
 	testing.expect_value(t, types[4], "message_start")
 	testing.expect_value(t, types[5], "message_end")
 	testing.expect_value(t, types[6], "turn_end")
+	loop_test_finish(&loop, dir)
+}
+
+// thinking 签名是 Messages API 的硬要求：写入 transcript，恢复后重新投影，
+// 下一轮才能把同一个 thinking 块回传给服务端。
+@(test)
+test_loop_persists_reasoning_signature :: proc(t: ^testing.T) {
+	loop, _, dir := loop_test_setup(t, "loop-signature")
+	state := Fake_Provider {
+		responses = []Fake_Response {
+			{text = "hi", stop = .Stop, reasoning = "think", reasoning_signature = "sig-1"},
+		},
+	}
+	fake_provider_state = state
+	defer fake_provider_state = {}
+	result := loop_run_turn(&loop, "hi")
+	testing.expect_value(t, result.error_kind, Error_Kind.None)
+
+	events, _ := transcript_read_all(loop.project, loop.session_id)
+	found := false
+	for ev in events {
+		if ev.type != "message_end" {
+			continue
+		}
+		end: Message_End_Event
+		json.unmarshal_string(ev.line, &end)
+		found = true
+		testing.expect_value(t, end.reasoning.?, "think")
+		testing.expect_value(t, end.reasoning_signature.?, "sig-1")
+	}
+	testing.expect(t, found)
 	loop_test_finish(&loop, dir)
 }
 

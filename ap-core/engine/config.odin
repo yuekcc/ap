@@ -10,7 +10,6 @@ Settings :: struct {
 	max_tokens:           int,
 	llm_timeout_ms:       int,
 	blob_threshold_bytes: int,
-	stream_include_usage: bool,
 	// 模型上下文窗口的总 token 数。预算计算的输入；0 表示关闭预算与自动
 	// 交接，行为回到不计算 token 的版本（见 docs/context-management.md）。
 	context_window_tokens:  int,
@@ -22,15 +21,15 @@ Settings :: struct {
 	// 生成交接文档那次调用的 max_tokens。交接文本不需要 64K，所以单列一项；
 	// 与 --max-tokens 无关。
 	handoff_max_tokens:     int,
-	// 思考强度，原样发给 chat completions 的 reasoning_effort。空字符串表示
-	// 不发送该字段，交给服务端默认（当前实现默认开启思考）。
+	// 思考强度，也是思考开关：none 关闭思考，low/high/max 开启并控制强度。
+	// 发给 Messages API 的 output_config.effort；缺省为 max。
 	reasoning_effort:       string,
-	// 思考开关，对应 thinking.type。Nothing 表示不发送 thinking 字段；
-	// 设置后按接口规格优先于 reasoning_effort。
-	thinking_enabled:       Maybe(bool),
 }
 
-DEFAULT_BASE_URL :: "https://api.openai.com/v1"
+DEFAULT_BASE_URL :: "https://api.deepseek.com/anthropic"
+// ap 面向的模型都支持思考，默认拉满推理强度；要关闭或压缩开销时在配置里
+// 把 reasoning_effort 设为 none/low/high。
+DEFAULT_REASONING_EFFORT :: "max"
 
 // ap 面向 1M 上下文、64K 单次输出的模型设计，默认值按这个规格取。
 DEFAULT_MAX_TOKENS :: 65536
@@ -57,10 +56,10 @@ settings_defaults :: proc() -> Settings {
 		max_tokens = DEFAULT_MAX_TOKENS,
 		llm_timeout_ms = 600000,
 		blob_threshold_bytes = 102400,
-		stream_include_usage = true,
 		context_window_tokens = DEFAULT_CONTEXT_WINDOW_TOKENS,
 		context_reserve_percent = DEFAULT_CONTEXT_RESERVE_PERCENT,
 		handoff_max_tokens = DEFAULT_HANDOFF_MAX_TOKENS,
+		reasoning_effort = DEFAULT_REASONING_EFFORT,
 	}
 }
 

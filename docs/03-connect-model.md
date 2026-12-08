@@ -1,6 +1,6 @@
 # 3. 连接模型
 
-ap 通过 OpenAI chat completions 兼容接口调用模型。你需要一个模型 id、一个接口地址和一个 API key。
+ap 通过 Anthropic Messages API（含 DeepSeek 的兼容端点）调用模型。你需要一个模型 id、一个接口地址和一个 API key。
 
 ## 配置文件放在哪
 
@@ -28,13 +28,13 @@ cp settings.example.json ~/.ap/settings.json
 ```json
 {
   "model": "your-model",
-  "base_url": "https://api.openai.com/v1",
+  "base_url": "https://api.deepseek.com/anthropic",
   "api_key": "sk-your-key"
 }
 ```
 
 - `model` 必填。即使命令行传了 `--model`，配置文件里仍然要有 `model`。
-- `base_url` 指向兼容 OpenAI chat completions 的地址。不写时使用官方地址。
+- `base_url` 指向兼容 Messages API 的地址。不写时使用官方地址 `https://api.deepseek.com/anthropic`。ap 会按规则拼出 `/v1/messages`：已经以 `/messages` 结尾时原样使用，以 `/v1` 结尾时追加 `/messages`，其它情况追加 `/v1/messages`。
 - `api_key` 可以写在文件里，也可以由环境变量 `AP_API_KEY` 提供。环境变量优先。
 
 配置文件按 JSON5 解析，所以 `//` 注释和尾逗号合法。它只用于读取，ap 不会回写。
@@ -69,7 +69,7 @@ ap 会用它覆盖 `settings.json` 里的 `api_key`。`bash` 工具执行命令�
 
 ## 模型需要什么能力
 
-ap 依赖模型返回结构化的工具调用。选择模型时确认它支持 OpenAI 风格的 tool calls。只支持纯文本补全的模型无法可靠执行工具。
+ap 依赖模型返回结构化的工具调用。选择模型时确认它支持 Messages API 的 `tool_use` 块。只支持纯文本补全的模型无法可靠执行工具。
 
 需要读取图片时，还要同时满足：
 
@@ -86,6 +86,6 @@ ap 依赖模型返回结构化的工具调用。选择模型时确认它支持 O
 | 401 或 403 | key 无效、过期或无权限 | 换 key，确认它属于当前接口 |
 | 404 或模型不存在 | `base_url` 多了或少了路径，模型 id 不对 | 对照服务商文档检查地址和模型名 |
 | 请求一直超时 | 网络、代理或接口不可达 | 检查网络；必要时调大 `llm_timeout_ms` |
-| 模型不调用工具 | 模型不支持 tool calls | 换支持工具调用的模型 |
+| 模型不调用工具 | 模型不支持结构化工具调用 | 换支持 `tool_use` 的模型 |
 
 配置通过后，读 [第 4 章](04-first-run.md) 做第一次对话。

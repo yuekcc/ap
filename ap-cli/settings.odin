@@ -16,7 +16,7 @@ import "core:strings"
 // JSONC 宽（单引号字符串、十六进制、NaN/Infinity），这里接受超集而不另写
 // 一个去注释的预处理器。
 
-known_setting_keys := [18]string {
+known_setting_keys := [16]string {
 	"model",
 	"base_url",
 	"api_key",
@@ -28,12 +28,10 @@ known_setting_keys := [18]string {
 	"max_capture_bytes",
 	"image_input",
 	"image_max_bytes",
-	"stream_include_usage",
 	"context_window_tokens",
 	"context_reserve_percent",
 	"handoff_max_tokens",
 	"reasoning_effort",
-	"thinking",
 	"tui",
 }
 
@@ -96,42 +94,6 @@ json_get_bool :: proc(obj: json.Object, path, key: string, out: ^bool) -> apcore
 }
 
 VALID_REASONING_EFFORTS := [4]string {"none", "low", "high", "max"}
-
-// thinking 是嵌套对象：{"type": "enabled" | "disabled"}。缺省或显式 null
-// 表示不发送该字段，交给服务端；设置后按接口规格优先于 reasoning_effort。
-json_get_thinking :: proc(obj: json.Object, path: string, out: ^Maybe(bool)) -> apcore.Error {
-	value, exists := obj["thinking"]
-	if !exists {
-		return apcore.ok_error()
-	}
-	#partial switch v in value {
-	case json.Object:
-		type_value, has_type := v["type"]
-		if !has_type {
-			return apcore.errorf(.Usage, `%s: "thinking" must contain "type"`, path)
-		}
-		type_string, is_string := type_value.(json.String)
-		if !is_string {
-			return apcore.errorf(.Usage, `%s: "thinking.type" must be a string`, path)
-		}
-		switch string(type_string) {
-		case "enabled":
-			out^ = true
-		case "disabled":
-			out^ = false
-		case:
-			return apcore.errorf(
-				.Usage,
-				`%s: "thinking.type" must be "enabled" or "disabled"`,
-				path,
-			)
-		}
-	case json.Null:
-	case:
-		return apcore.errorf(.Usage, `%s: "thinking" must be an object like {"type":"enabled"}`, path)
-	}
-	return apcore.ok_error()
-}
 
 // 上下文预算的取值校验。settings 与 --context-window 覆盖都走这里：
 // 预算开启时 target = window - max_tokens - reserve 必须为正，否则请求还没
@@ -264,9 +226,6 @@ load_settings :: proc(config_dir: string, require_api_key := true) -> (Loaded_Se
 	if err := json_get_int(obj, loaded.path, "image_max_bytes", &loaded.tool.image_max_bytes); !apcore.is_ok(err) {
 		return loaded, err
 	}
-	if err := json_get_bool(obj, loaded.path, "stream_include_usage", &loaded.sdk.stream_include_usage); !apcore.is_ok(err) {
-		return loaded, err
-	}
 	if err := json_get_int(obj, loaded.path, "context_window_tokens", &loaded.sdk.context_window_tokens); !apcore.is_ok(err) {
 		return loaded, err
 	}
@@ -294,9 +253,6 @@ load_settings :: proc(config_dir: string, require_api_key := true) -> (Loaded_Se
 				loaded.path,
 			)
 		}
-	}
-	if err := json_get_thinking(obj, loaded.path, &loaded.sdk.thinking_enabled); !apcore.is_ok(err) {
-		return loaded, err
 	}
 
 	if env_key := os.get_env("AP_API_KEY", context.allocator); len(env_key) > 0 {

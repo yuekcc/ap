@@ -252,7 +252,6 @@ constitution.md
 | `max_tokens` | 单次响应上限 |
 | `llm_timeout_ms` | provider 超时 |
 | `blob_threshold_bytes` | transcript 的 blob 阈值 |
-| `stream_include_usage` | 是否请求 usage |
 
 不读取 `max_steps`，成员固定 `1`。`model` 与 `api_key` 必填，`max_tokens`、`llm_timeout_ms`、`blob_threshold_bytes` 必须为正数，`base_url` 去掉尾部 `/` 后不能为空。缺失或类型错误都退出码 2。
 
@@ -286,7 +285,7 @@ constitution.md
 odin test magi -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=false
 ```
 
-单元测试覆盖投票解析、JSON 提取、一票否决聚合、fail-closed、提示词组装、参数互斥与决议序列化。完整流程需要真实 provider。本地验证可用 OpenAI 兼容的 SSE 替身，不需要外网。
+单元测试覆盖投票解析、JSON 提取、一票否决聚合、fail-closed、提示词组装、参数互斥与决议序列化。完整流程需要真实 provider。本地验证可用 Messages API 兼容的 SSE 替身，不需要外网。
 
 ## 相关文档
 

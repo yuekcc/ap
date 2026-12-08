@@ -23,7 +23,7 @@
 
 ## LLM 重试
 
-Loop 只看 `Provider_Error.retryable`，不重新按 kind 分类。Provider 把以下失败标为可重试：HTTP 429 的 `rate_limit`、`server_error`、`network`、`timeout`，以及 `[DONE]` 前的流提前结束。SSE 流内嵌的 `rate_limit` 与 `invalid_request` 不重试。鉴权失败、模型不存在、参数错误、`context_too_long`、协议错误与取消都不可重试。
+Loop 只看 `Provider_Error.retryable`，不重新按 kind 分类。Provider 把以下失败标为可重试：HTTP 429 的 `rate_limit`、`server_error`、`network`、`timeout`，以及 `message_stop` 前的流提前结束。SSE 流内嵌的 `rate_limit` 与 `invalid_request` 不重试。鉴权失败、模型不存在、参数错误、`context_too_long`、协议错误与取消都不可重试。
 
 1. `MAX_LLM_RETRIES` 为 5。首次调用算 attempt 1。`attempt` 为 1 到 5 时可再重试，最多共 6 次调用。
 2. 退避延迟是 `1000 * 2^(attempt-1)` 毫秒，上限 16000 毫秒。再加 0 到 250 毫秒抖动。

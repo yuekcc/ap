@@ -115,9 +115,6 @@ load_settings :: proc(config_dir: string) -> (Loaded_Settings, apcore.Error) {
 	if err := json_get_int(obj, loaded.path, "blob_threshold_bytes", &loaded.sdk.blob_threshold_bytes); !apcore.is_ok(err) {
 		return loaded, err
 	}
-	if err := json_get_bool(obj, loaded.path, "stream_include_usage", &loaded.sdk.stream_include_usage); !apcore.is_ok(err) {
-		return loaded, err
-	}
 	if err := json_get_int(obj, loaded.path, "context_window_tokens", &loaded.sdk.context_window_tokens); !apcore.is_ok(err) {
 		return loaded, err
 	}
