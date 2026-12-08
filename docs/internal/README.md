@@ -131,8 +131,8 @@ cmd/magi-cli ──► magi ──► apcore ──► engine
 `refs/` 放外部协议原文，不是 ap 自己的规格，也不属于上面三类状态：
 
 - [refs/keyboard-protocol.rst](refs/keyboard-protocol.rst)：kitty keyboard protocol 原文，`ap-tui` 按键编解码的依据。ap 侧的使用方式见 [tui.md](tui.md#kitty-keyboard-protocol)。
-- [refs/chat-completion-api.md](refs/chat-completion-api.md)：DeepSeek Chat Completions 原文，`reasoning_effort` 与 `thinking` 字段的依据。
-- [refs/anthropic-messages-api.md](refs/anthropic-messages-api.md)：DeepSeek Anthropic Messages API 原文，备用协议参考。
+- [refs/chat-completion-api.md](refs/chat-completion-api.md)：DeepSeek Chat Completions 原文，仅作历史参考，ap 已不再使用该协议。
+- [refs/anthropic-messages-api.md](refs/anthropic-messages-api.md)：DeepSeek Anthropic Messages API 原文，当前 provider 的协议依据。
 
 ## 与 Claude Code 的关系
 
