@@ -181,11 +181,11 @@ Unix 上的实现如下。
 
 前端依赖下面这些包。
 
-- `alien-signals`、`markdown-exit`、`github-markdown-css`、`mermaid`。
+- `alien-signals`、`markdown-exit`、`github-markdown-css`、`pele`。
 - 构建期依赖 `esbuild`；`bootstrap-icons` 只在构建期内联图标，不进 bundle。
 - `EventSource` 和 `fetch` 使用浏览器原生实现。视图用原生 DOM API（`<template>`、`cloneNode`、`addEventListener`、`AbortController`、`matchMedia`、`requestAnimationFrame`），没有模板运行时，也不做表达式求值。
 - `build.mjs` 的目标是 Chrome 110、Edge 110、Firefox 110、Safari 16。不写 polyfill 和厂商前缀。
-- `dist/` 的产物是 `index.html`、`app.js`、`styles.css`、`mermaid.js`。`mermaid.js` 单独打包、按需加载，`index.html` 不直接引用它。
+- `dist/` 的产物是 `index.html`、`app.js`、`styles.css`、`diagram.js`。`diagram.js` 是图表渲染器（pele），单独打包、按需加载，`index.html` 不直接引用它。
 
 前端结构遵循下面的分层。
 
@@ -216,7 +216,7 @@ main.js ──► controller.js ──► store.js ──► render.js / alien-s
 - 分隔条拖动期间只给正在拖的那条高亮；`pointermove` / `pointerup` / `pointercancel` / `blur` / `visibilitychange` 挂在 window / document 上，用一次性的 `AbortController` 收尾，不使用 `setPointerCapture`。
 - 调试入口是 `window.apWeb = { store, controller, dispose }`。store 的字段是函数；`dispose()` 释放所有区域。
 
-样式与安全边界不变：只有 assistant 文本走 Markdown，用户输入与工具输出仍是 `textContent`；mermaid 占位块保留源码，消息结束后才渲染，`securityLevel` 固定为 `strict`。
+样式与安全边界不变：只有 assistant 文本走 Markdown，用户输入与工具输出仍是 `textContent`；图表占位块保留源码，消息结束后才渲染，图表文本与链接由 pele 转义、过滤。
 
 样式遵循下面的基线。
 
@@ -241,8 +241,8 @@ main.js ──► controller.js ──► store.js ──► render.js / alien-s
 - `tool_execution_start` 建卡片。`tool_execution_update` 增量追加。`tool_execution_end` 标记状态、耗时和退出码。非流式结果超过 200 行或 20000 字节时截断。
 - 用户输入和工具输出用 `textContent` 写入。只有 assistant 文本走 Markdown。
 - Markdown 用 `markdown-exit`，设置 `html: false`、`linkify: true`、`breaks: true`。原始 HTML 被转义，`javascript:` 和 `data:` 链接不会变成可点链接。外链带 `target="_blank"` 和 `rel="noopener noreferrer"`。图片设置 `loading="lazy"` 和 `referrerpolicy="no-referrer"`。
-- 语言标记为 `mermaid` 的围栏先渲染成保留源码的占位块，消息结束后由 `mermaid-blocks.js` 用 MutationObserver + 防抖把占位块换成 SVG。mermaid 本体在 `dist/mermaid.js`，第一次出现图表时才加载；渲染失败时保留源码并显示一行错误。`securityLevel` 固定为 `strict`，图表里的 `%%{init}%%` 或 frontmatter 不允许覆盖它。
-- 减少动态偏好下的全局过渡规则排除 `svg` 及其后代：给 SVG 元素加 `transition-duration` 会让 Chrome 的 `getBBox` 返回错误尺寸，mermaid 会把图表撑到几千像素。
+- 语言标记为 `mermaid` 的围栏先渲染成保留源码的占位块，消息结束后由 `mermaid-blocks.js` 用 MutationObserver + 防抖把占位块换成 SVG。图表渲染器 pele 在 `dist/diagram.js`，第一次出现图表时才加载；渲染失败时保留源码并显示一行错误。pele 会转义图表文本、剥掉标签，只放行 http/https/mailto/tel 链接，并限制源码与输出大小。
+- 减少动态偏好下的全局过渡规则排除 `svg` 及其后代：SVG 元素上的 `transition-duration` 会让部分渲染路径读出错误尺寸，图表可能被撑得很大。
 - 工作空间列表按 `/api/projects` 的 `cwd` 分组。当前 project 即使还没有落盘 session，也在列表里本地合成一个空组。
 - 对话栏只展示当前工作空间的对话记录，按浏览器本地自然日分成「今天 / 昨天 / 7天内（2–7 天前）/ 更早」，空组不渲染；取不到时间戳的会话落进「更早」。每项两行，第一行标题，第二行是本地时间（`MM-DD HH:mm`）和状态点，`running` 为真时是脉冲点。列表排序（最近活动 / 名称）只决定组内先后：分组顺序固定为今天到更早，排序和工作空间排序共用一个 `localStorage` 偏好，都只在浏览器本地完成，不改服务端返回顺序。切换工作空间时打开该目录最近一条 session，没有记录就在该目录新建 slot。
 - 每个标签页持有自己的 `session_key`，SSE 按该 key 过滤。

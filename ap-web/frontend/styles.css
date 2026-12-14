@@ -1017,7 +1017,7 @@ body {
   background: var(--bg);
 }
 
-/* Mermaid 图表：渲染成功前是源码代码块，失败时保留源码并给一行提示。 */
+/* Mermaid 图表（pele 渲染）：渲染成功前是源码代码块，失败时保留源码并给一行提示。 */
 .mermaid-block {
   margin: 16px 0;
   overflow-x: auto;
@@ -1042,6 +1042,19 @@ body {
   max-width: 100%;
   height: auto;
   margin: 0 auto;
+}
+
+/* 图表颜色跟应用调色板走；pele 用 CSS 变量，主题变化不需要重新渲染。 */
+.mermaid-block svg {
+  --pele-bg: var(--bg);
+  --pele-fg: var(--fg);
+  --pele-muted: var(--fg-2);
+  --pele-line: var(--separator);
+  --pele-surface: var(--fill);
+  --pele-surface-alt: var(--fill-2);
+  --pele-border: var(--separator);
+  --pele-accent: var(--accent);
+  --pele-font: var(--font-sans);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -1479,9 +1492,8 @@ body {
   }
 }
 
-/* 减少动态时统一砍掉动画和过渡。SVG 内部必须排除：给 SVG 元素加
-   transition-duration 会让 Chrome 的 getBBox 返回错误尺寸，mermaid 量图表
-   文字时会把整张图撑到几千像素。 */
+/* 减少动态时统一砍掉动画和过渡。SVG 内部必须排除：SVG 元素上的
+   transition-duration 会让部分渲染路径读出错误尺寸，图表可能被撑得很大。 */
 @media (prefers-reduced-motion: reduce) {
   *:not(svg):not(svg *),
   *::before,

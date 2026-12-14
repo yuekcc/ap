@@ -1,29 +1,19 @@
 // 把 Markdown 产出的 `.mermaid-block` 占位块换成 SVG。
 //
-// mermaid 本体有 5MB 左右，单独打包成 dist/mermaid.js，只有页面真的出现图表时
-// 才加载（见 build.mjs 的第二个 entry）。渲染是异步的，流式 delta 每次都会重写
+// 图表渲染器（pele）单独打包成 dist/diagram.js，只有页面真的出现图表时才加载
+// （见 build.mjs 的第二个 entry）。图表脚本是异步加载的，流式 delta 每次都会重写
 // 整段 Markdown，所以这里用 MutationObserver + 防抖，并且等消息结束（去掉
 // data-streaming）后才渲染；渲染失败的块保留源码并标成 error，不会反复重试。
+//
+// 图表文本来自模型输出：pele 会转义文本、剥掉标签、过滤链接协议和样式，并限制
+// 源码与输出大小；渲染结果作为 SVG 片段写进 innerHTML。
 import { MERMAID_BLOCK_CLASS, MERMAID_PENDING_STATE } from "./markdown.js";
 
-export const MERMAID_SCRIPT_PATH = "/mermaid.js";
+export const DIAGRAM_SCRIPT_PATH = "/diagram.js";
 export const RENDER_DEBOUNCE_MS = 250;
 
 const PENDING_SELECTOR = `.${MERMAID_BLOCK_CLASS}[data-mermaid-state="${MERMAID_PENDING_STATE}"]`;
 const MAX_ERROR_CHARS = 200;
-
-// mermaid 的 %%{init: ...}%% 指令和 frontmatter 能覆盖全局 config，包括
-// securityLevel。图表内容是模型输出，不能让它把 strict 改成 loose。
-const CONFIG_DIRECTIVE_RE = /%%\{[\s\S]*?\}%%/g;
-const FRONTMATTER_RE = /^\s*---\s*\n([\s\S]*?)\n---/;
-
-export function overridesSecurityLevel(source) {
-	const text = String(source ?? "");
-	const chunks = text.match(CONFIG_DIRECTIVE_RE) ?? [];
-	const frontmatter = FRONTMATTER_RE.exec(text);
-	if (frontmatter) chunks.push(frontmatter[1]);
-	return chunks.some((chunk) => /securitylevel/i.test(chunk));
-}
 
 export function mermaidSource(block) {
 	const code = block?.querySelector("code");
@@ -54,14 +44,14 @@ function loadRenderer() {
 	if (!loaderPromise) {
 		loaderPromise = new Promise((resolve, reject) => {
 			const script = document.createElement("script");
-			script.src = MERMAID_SCRIPT_PATH;
+			script.src = DIAGRAM_SCRIPT_PATH;
 			script.async = true;
 			script.onload = () => resolve(window.apMermaid);
-			script.onerror = () => reject(new Error("无法加载 mermaid 渲染器"));
+			script.onerror = () => reject(new Error("无法加载图表渲染器"));
 			document.head.append(script);
 		})
 			.then((renderer) => {
-				if (!renderer) throw new Error("mermaid 渲染器未就绪");
+				if (!renderer) throw new Error("图表渲染器未就绪");
 				return renderer;
 			})
 			.catch((error) => {
@@ -78,15 +68,11 @@ async function renderBlock(block, renderer, loadError) {
 	block.dataset.mermaidState = "loading";
 
 	if (loadError) {
-		markFailed(block, `mermaid 渲染器加载失败：${errorMessage(loadError)}`);
+		markFailed(block, `图表渲染器加载失败：${errorMessage(loadError)}`);
 		return false;
 	}
 
 	const source = mermaidSource(block);
-	if (overridesSecurityLevel(source)) {
-		markFailed(block, "mermaid 图表不允许覆盖 securityLevel");
-		return false;
-	}
 
 	try {
 		const svg = await renderer.render(source);
@@ -95,8 +81,8 @@ async function renderBlock(block, renderer, loadError) {
 		block.dataset.mermaidState = "done";
 		return true;
 	} catch (error) {
-		console.warn("ap-web: mermaid 渲染失败", error);
-		markFailed(block, `mermaid 渲染失败：${errorMessage(error)}`);
+		console.warn("ap-web: 图表渲染失败", error);
+		markFailed(block, `图表渲染失败：${errorMessage(error)}`);
 		return false;
 	}
 }

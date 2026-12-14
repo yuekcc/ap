@@ -21,7 +21,7 @@ export function fenceLanguage(info) {
 	return String(info ?? "").trim().split(/\s+/, 1)[0].toLowerCase();
 }
 
-// ```mermaid 先渲染成占位块：mermaid 本体单独打包在 dist/mermaid.js，页面真的
+// ```mermaid 先渲染成占位块：图表渲染器单独打包在 dist/diagram.js，页面真的
 // 出现图表时才加载（见 mermaid-blocks.js）。源码留在 <code> 里，渲染成功前就是
 // 普通代码块，渲染失败也能直接看到原文；源码同样经过 HTML 转义。
 const renderFence = md.renderer.rules.fence;

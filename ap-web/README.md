@@ -195,7 +195,7 @@ ap-web/
 └── build.mjs            # esbuild 构建脚本
 ```
 
-前端使用 `alien-signals`、原生 `fetch`/`EventSource` 与 DOM API、`markdown-exit`、`github-markdown-css`，由 esbuild 打包成单个 IIFE；不依赖 CDN。`bootstrap-icons` 只是构建期依赖（`devDependencies`），不会进 bundle。
+前端使用 `alien-signals`、原生 `fetch`/`EventSource` 与 DOM API、`markdown-exit`、`github-markdown-css`，由 esbuild 打包成单个 IIFE；不依赖 CDN。图表由 `pele` 渲染，打包成单独的 `dist/diagram.js`，第一次出现图表时才加载。`bootstrap-icons` 只是构建期依赖（`devDependencies`），不会进 bundle。
 
 分三层：`render.js` 是「事件 → 纯视图状态」的 reducer；`store.js` 用 `signal` / `computed` 发布状态并派生 UI 状态；`controller.js` 负责会话与 SSE 编排，不碰 DOM。`ui/*` 只读 store、调用 controller 的 action、写 DOM；`dom.js` 提供 `<template>` 克隆、属性绑定和按 key 复用节点的最小帮手。一次 SSE flush 只触发一次批量渲染，消息列表按 key 做 O(n) diff。
 
