@@ -22,7 +22,7 @@ Odin 没有 Go 的 `internal` 机制。同仓库的相对 `import` 永远可达�
 | `ap-core/platform/` | `platform` | 路径、project/session、blob、JSON 与文本、平台原语、流式 HTTP 传输、进程树、取消 token、诊断日志（级别过滤与文件双写） |
 | `ap-core/protocol/` | `protocol` | 事件 schema 与 wire 常量、宽松解析、`Line_Reader`、usage |
 | `ap-core/client/` | `client` | 前端 kit：spawn、逐行泵、取消、只读 project/session/blob、历史展示辅助 |
-| `ap-tui/` | `aptui` | 终端前端库：参数、agent 调度、渲染、输入、编辑器、按键、终端控制 |
+| `ap-tui/` | `aptui` | 终端前端库：参数、agent 调度、渲染、输入、编辑器、按键、终端控制、启动技能扫描与 `/skill:` 展开 |
 | `ap-markdown/` | `apmarkdown` | 终端 Markdown 渲染器：用 `vendor:commonmark` 解析并生成 ANSI 文本；只依赖标准库 |
 | `lineedit/` | `lineedit` | 独立行编辑器：decoder、editor、layout、render、history、transport；不依赖 ap 本地包，可整体迁出 |
 | `ap-web/` | `apweb` | HTTP 与 SSE 前端库：server、api、sse、runner、assets、pickdir、net |
@@ -65,6 +65,7 @@ Odin 没有 Go 的 `internal` 机制。同仓库的相对 `import` 永远可达�
 - `ap-core/engine` 不能 import `apcore`、`ap-cli`、`ap-cli/tools` 或 `ap-cli/skills`。engine 不认识应用层。
 - `ap-core/tool` 不能 import engine，也不能反向依赖具体工具实现。它只定义契约与执行管线。
 - `ap-tui` 与 `ap-web` 不能 import `ap-core/engine`、`ap-core/platform`、`apcore` 根包、`ap-cli` 或彼此。前端只通过进程协议和 `ap-core/client` 工作。
+- `ap-tui` 需要展示和展开技能，但不能 import `ap-cli/skills`，因此在 `ap-tui/skills.odin` 按同一份规格独立扫描两处技能目录；改技能格式或发现规则时两处一起改。
 - `ap-tui` 可以用 `lineedit` 做行编辑，也可以用 `ap-markdown` 做 Markdown 渲染；`ap-web` 不允许 import `lineedit` 或 `ap-markdown`。
 - `ap-markdown` 是独立渲染库，不依赖 ap 的其余包；`cmd/ap-markdown` 是它的终端预览程序。
 - `magi` 不能 import `ap-core/engine`、`ap-cli`、`ap-core/client` 或前端。它是 `apcore` 的第二个宿主，不与 CLI 共享代码。

@@ -181,6 +181,9 @@ Agent:
 交互命令:
   /new       丢弃当前 session，下一条提示词开始新 session
   /session   显示当前 session id
+  /copy      复制最后一条 assistant 消息到系统剪贴板
+  /skill:<name> [参数]
+             先读该技能的 SKILL.md 再照做
   /help      显示交互命令
   /quit      退出（/exit 同义）
 `,

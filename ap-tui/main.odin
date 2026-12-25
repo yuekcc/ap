@@ -14,6 +14,7 @@ App :: struct {
 	renderer:   Renderer,
 	agent_bin:  string,
 	session_id: string,
+	skills:     []Skill_Info,
 	// 刚跑完一轮 ap，下一条提示符前需要先留一个空行。
 	prompt_gap: bool,
 }
@@ -28,6 +29,8 @@ print_commands :: proc() {
   /new       丢弃当前 session，下一条提示词开始新 session
   /session   显示当前 session id
   /copy      复制最后一条 assistant 消息到系统剪贴板（OSC 52）
+  /skill:<name> [参数]
+             先读该技能的 SKILL.md 再照做
   /help      显示本帮助
   /quit      退出（/exit、/q 同义）
 `,
@@ -42,7 +45,13 @@ print_banner :: proc(app: ^App) {
 	} else {
 		renderer_note(app, "session: new")
 	}
-	renderer_note(app, "commands: /help · /new · /session · /copy · /quit")
+	renderer_note(app, "commands: /help · /new · /session · /copy · /skill:<name> · /quit")
+	banner := skills_banner(app.skills)
+	for line in strings.split_lines(banner, context.temp_allocator) {
+		if len(line) > 0 {
+			renderer_note(app, line)
+		}
+	}
 }
 
 // 仅用于非 TTY / raw mode 不可用的回退路径；TTY 下由 lineedit 画 `› `。
@@ -86,7 +95,7 @@ handle_command :: proc(app: ^App, line: string) -> Command_Result {
 	// `/q` 这类手滑会白跑一轮。绝对路径含第二个 `/`，仍按提示词发送。
 	if looks_like_command(line) {
 		renderer_note(app, fmt.tprintf("unknown command: %s", line))
-		renderer_note(app, "commands: /help · /new · /session · /copy · /quit")
+		renderer_note(app, "commands: /help · /new · /session · /copy · /skill:<name> · /quit")
 		return .Handled
 	}
 	return .Not_Command
@@ -114,6 +123,14 @@ run_input_loop :: proc(app: ^App, input: ^Input, cancel: ^client.Cancel_Token) {
 		}
 		trimmed := strings.trim_space(text)
 		if len(trimmed) == 0 {
+			continue
+		}
+		if expanded, consumed := resolve_skill_input(app, trimmed); consumed {
+			if len(expanded) > 0 {
+				run_agent_turn(app, expanded, cancel)
+				app.prompt_gap = true
+			}
+			free_all(context.temp_allocator)
 			continue
 		}
 		switch handle_command(app, trimmed) {
@@ -174,10 +191,14 @@ run :: proc(args: []string) -> int {
 		terminal.is_terminal(os.stdout) &&
 		terminal.color_enabled
 
+	skills := discover_skills(project.root)
+	defer destroy_skills(skills)
+
 	app := App {
 		options = opts,
 		project = project,
 		agent_bin = agent_bin,
+		skills = skills,
 		renderer = {
 			out = os.stdout,
 			color = color,
@@ -226,7 +247,7 @@ run :: proc(args: []string) -> int {
 	}
 
 	input: Input
-	if !input_init(&input) {
+	if !input_init(&input, &app) {
 		renderer_note(&app, "failed to initialize line editor")
 		return 1
 	}

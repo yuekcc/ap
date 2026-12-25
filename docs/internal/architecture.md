@@ -35,7 +35,7 @@ ap 本体只有一条控制流。一个 turn 内按顺序执行 step 和工具�
 | `ap-core/platform` | 路径与 project hash、session 发现、blob、JSON 与文本、平台原语、流式 HTTP 传输、进程树、取消 token、诊断日志（级别过滤与 stderr、文件双写） | 不 import 任何本地包，不含 agent 与协议语义 |
 | `ap-core/protocol` | 事件 schema 与 wire 常量、宽松解析、`Line_Reader`、usage | 不 import 任何本地包，不含 IO、路径或 agent 逻辑 |
 | `ap-core/client` | spawn、拼 argv、逐行泵、取消、只读 project/session/blob、历史展示辅助 | 不 import engine 或 `apcore` 根包，不含 agent |
-| `ap-tui`（`aptui`） | 终端渲染、输入、编辑器、按键、terminal 控制、历史重放 | 不 import engine 或 platform，不含 agent |
+| `ap-tui`（`aptui`） | 终端渲染、输入、编辑器、按键、terminal 控制、历史重放、启动技能扫描与 `/skill:` 展开 | 不 import engine 或 platform，不含 agent |
 | `ap-markdown`（`apmarkdown`） | 终端 Markdown 渲染：解析 CommonMark 并生成 ANSI 文本 | 只依赖标准库，不知道 TUI 或 ap 事件 |
 | `ap-web`（`apweb`） | HTTP/1.1、SSE、API、turn runner、前端资源、目录选择 | 不 import engine 或 platform，不含 agent |
 | `ap-tray`（`aptray`） | Windows 托盘：图标、菜单、启动与结束 `ap-web.exe` | 只用标准库，不 import ap-core、前端或 `ap-web` |

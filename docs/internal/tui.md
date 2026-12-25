@@ -51,6 +51,25 @@ ap-tui [options]
 - `--config-dir`、`--agent-bin`、`--model`、`--agent`、`--max-steps`、`--max-tokens` 会进入 `Turn_Options`。
 - 工作目录固定为启动时定位到的 project 根目录。`ap-tui` 没有 `--cwd`。
 - `ap-tui` 不暴露 `--no-agents-md` 和 `--no-skills`。它拉起的 `ap` 使用默认上下文，`$AP_CONFIG/SYSTEM.md` 仍会生效。
+- 启动时扫描一次技能：`~/.agents/skills/<name>/SKILL.md` 与 `<project root>/.agents/skills/<name>/SKILL.md`，同名项目级覆盖全局级，按 `name` 升序。规则与 `ap-cli/skills` 一致（见 [skills.md](skills.md)）。`ap-tui` 不能 import `ap-cli/skills`，所以 `ap-tui/skills.odin` 独立实现同一份扫描、解析和展开逻辑。
+
+## 启动横幅
+
+`print_banner` 展示版本、项目根、agent、session 和一行命令提示，然后输出技能段：
+
+```text
+[Skills]
+  alpha, bravo
+```
+
+没有找到有效技能时输出：
+
+```text
+[Skills]
+  (none)
+```
+
+技能清单来自启动时的扫描结果，只用于横幅、补全和 `/skill:` 展开；运行期间不重新扫描，也不改变 `ap` 子进程看到的技能目录。
 - 启动失败统一返回 2，包括参数错误、project 定位失败、agent 查找失败和指定 session 不存在。
 
 ## Session 管理
@@ -117,7 +136,7 @@ ap-tui [options]
 
 stdin 是 TTY 时，`ap-tui` 把行编辑交给 `lineedit`。每轮 prompt 前进入 raw mode，提交后、turn 开始前离开 raw，把终端交还内核。非 TTY 时 `lineedit` 使用 pipe 模式按行读取，`ap-tui` 自己打印 `> ` 提示符。
 
-`ap-tui` 配置了斜杠命令 completer；hints 和持久化 history 未启用，history 只保存在当前进程内。编辑块首行前缀是 `› `，续行缩进两格。超过屏幕高度时保留光标所在行，裁掉的内容用首行 `  …` 提示。编辑块不进入滚动区。
+`ap-tui` 配置了斜杠命令 completer；hints 和持久化 history 未启用，history 只保存在当前进程内。补全候选包括内置命令和启动时发现的技能 `/skill:<name>`（描述取技能的 `description`）。整行是 `/` 开头的单个 token 时，把去掉开头 `/` 的剩余部分当作 query，按不区分大小写的字符子序列模糊匹配全部候选；连续命中和词首（`/`、`:`、`-`、`_`、空格后）命中加分，按分数降序稳定排序，同分保留内置命令在前、技能按扫描顺序。`/` 的 query 为空，列出全部候选；有空白参数后不再补全。编辑块首行前缀是 `› `，续行缩进两格。超过屏幕高度时保留光标所在行，裁掉的内容用首行 `  …` 提示。编辑块不进入滚动区。
 
 编辑框支持下面的按键。
 
@@ -179,6 +198,7 @@ stdin 是 TTY 时，`ap-tui` 把行编辑交给 `lineedit`。每轮 prompt 前�
 | `/new` | 丢弃当前 session id，下一条提示词新建 session |
 | `/session` | 显示当前 session id。没有 id 时显示“尚未发送提示词” |
 | `/copy` | 用 OSC 52 把最后一条 assistant 文本写进系统剪贴板 |
+| `/skill:<name> [参数]` | 展开成读取该技能 `SKILL.md` 的提示词再交给 `ap` |
 | `/help` | 显示命令列表 |
 | `/quit`、`/exit`、`/q` | 退出 |
 
@@ -188,6 +208,8 @@ stdin 是 TTY 时，`ap-tui` 把行编辑交给 `lineedit`。每轮 prompt 前�
 - 只在 `terminal.is_terminal(os.stdout)` 为真时发送；非 TTY 下写进去只会污染管道。
 - 没有 assistant 文本时提示 `nothing to copy`。没有发送长度上限；部分终端会丢弃过长的 OSC 52。终端拒绝或忽略时 `ap-tui` 无从得知，仍报告已复制。
 - 复制目标在进程内跨 session 保留，`/new` 不清空。
+
+`/skill:` 开头的输入在 `looks_like_command` 之前由 `resolve_skill_input` 处理。匹配技能时用 `expand_skill_in` 把 `/skill:<name> [参数]` 展开成 ``Use the `<name>` skill: read <location> first and follow it.``（有参数时空一行附上参数），再把展开结果作为本轮提示词启动 `ap`。名字不区分大小写；`disable-model-invocation: true` 的技能也可以手动调用。空名字输出 `missing skill name`，找不到名字输出 `unknown skill: <name>` 并列出可用技能或 `skills: (none)`；这些错误返回已处理，不启动 `ap`。技能列表用启动时的扫描结果，不重新读目录。
 
 `looks_like_command` 把「`/` 开头、且不含空格和第二个 `/` 的单词」当命令。不认识的命令输出 `unknown command: <行>` 加一行命令清单，返回 `Handled` 不调 agent。含第二个 `/` 的绝对路径和带空格的句子仍然当提示词（返回 `Not_Command`）。
 
@@ -221,7 +243,7 @@ odin test ap-tui -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=fals
 测试覆盖下面几类行为。
 
 - `lineedit`：decoder（Kitty/legacy/分片/粘贴/非法 UTF-8/超时）、编辑模型、grapheme 折行、渲染、history、completion、mask/hints、异步 `feed`。
-- `ap-tui`：实时流、历史重放、工具输出截断、错误与 turn 结束、session 解析、`prompt_gap`、Markdown 渲染开关与宽度设置、最后一条 assistant 文本的记录与 OSC 52 序列。
+- `ap-tui`：实时流、历史重放、工具输出截断、错误与 turn 结束、session 解析、`prompt_gap`、Markdown 渲染开关与宽度设置、最后一条 assistant 文本的记录与 OSC 52 序列、技能发现/横幅/展开/补全。
 - `ap-markdown`：CommonMark 解析、ANSI 样式、按显示宽度折行、链接 OSC 8 与危险协议过滤。
 
 真实终端行为（Windows Terminal、Ghostty 等）靠手动验收。
