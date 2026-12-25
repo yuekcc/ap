@@ -1,6 +1,7 @@
 package aptui
 
 import client "../ap-core/client"
+import apmarkdown "../ap-markdown"
 import protocol "../ap-core/protocol"
 
 import "core:fmt"
@@ -31,7 +32,8 @@ Renderer :: struct {
 	tool_active:           bool,
 	// 本轮收到过 cancel 事件。取消不单独上屏，由结束行统一收尾。
 	cancelled:             bool,
-	glow:                  Glow_Config,
+	markdown:              apmarkdown.Options,
+	markdown_enabled:      bool,
 	// 最后一条 assistant 消息的原始 Markdown，供 /copy 使用。
 	last_assistant_text:   string,
 }
@@ -99,7 +101,7 @@ assistant_text :: proc(r: ^Renderer, text: string) {
 }
 
 // message_text 把 message_end 里的文本块拼成一段 Markdown。多个文本块之间
-// 空一行，让 glow 按独立段落渲染。
+// 空一行，让解析器按独立段落渲染。
 message_text :: proc(r: ^Renderer, ev: protocol.Stream_Event) -> string {
 	texts := client.message_texts(ev, r.project)
 	if len(texts) == 0 {
@@ -134,31 +136,19 @@ remember_assistant_text :: proc(r: ^Renderer, text: string) {
 	r.last_assistant_text = cloned
 }
 
-// glow 模式下 assistant 文本不再逐 delta 输出：等 message_end 拿到完整
-// Markdown 后一次渲染。失败时退回原始文本，并关闭本次进程内的开关，
-// 避免每条消息都白起一次进程、重复报错。
+// Markdown 模式下 assistant 文本不再逐 delta 输出：等 message_end 拿到完整
+// Markdown 后一次渲染再上屏。
 assistant_markdown :: proc(r: ^Renderer, text: string) {
 	if len(text) == 0 {
 		return
 	}
-	render := r.glow.render
-	if render == nil {
-		render = run_glow
-	}
-	rendered, err := render(text, r.glow.width, r.color)
-	if !client.is_ok(err) {
-		r.glow.enabled = false
-		note(r, fmt.tprintf("glow failed; showing raw output: %s", err.message))
-		assistant_text(r, text)
-		return
-	}
-	body := strings.trim(rendered, "\r\n")
-	if len(body) == 0 {
+	rendered := apmarkdown.Render(text, r.markdown, context.temp_allocator)
+	if len(rendered) == 0 {
 		return
 	}
 	ensure_line_start(r)
 	paint(r, BOLD + GREEN, "● ")
-	write_text(r, body)
+	write_text(r, rendered)
 	ensure_line_start(r)
 }
 
@@ -304,8 +294,8 @@ render_event :: proc(r: ^Renderer, ev: protocol.Stream_Event, mode: Event_Mode) 
 	case protocol.EVENT_MESSAGE_UPDATE:
 		if mode == .Live {
 			if text, ok := ev.delta.text.?; ok && len(text) > 0 {
-				// glow 模式只收集最终文本，原始 delta 不直接上屏。
-				if !r.glow.enabled {
+				// Markdown 模式只收集最终文本，原始 delta 不直接上屏。
+				if !r.markdown_enabled {
 					assistant_text(r, text)
 				}
 				r.message_had_text_delta = true
@@ -315,7 +305,7 @@ render_event :: proc(r: ^Renderer, ev: protocol.Stream_Event, mode: Event_Mode) 
 	case protocol.EVENT_MESSAGE_END:
 		text := message_text(r, ev)
 		remember_assistant_text(r, text)
-		if r.glow.enabled {
+		if r.markdown_enabled {
 			assistant_markdown(r, text)
 		} else if mode == .History || !r.message_had_text_delta {
 			for part in client.message_texts(ev, r.project) {

@@ -1,6 +1,7 @@
 package aptui
 
 import client "../ap-core/client"
+import apmarkdown "../ap-markdown"
 import protocol "../ap-core/protocol"
 import "base:runtime"
 import "core:fmt"
@@ -43,7 +44,8 @@ test_render_to_file :: proc(
 	t: ^testing.T,
 	events: []string,
 	mode: Event_Mode,
-	glow: Glow_Config = {},
+	markdown: apmarkdown.Options = {},
+	markdown_enabled: bool = false,
 ) -> string {
 	dir := test_temp_dir("render")
 	defer os.remove_all(dir)
@@ -69,7 +71,8 @@ test_render_to_file :: proc(
 		color         = false,
 		project       = &project,
 		at_line_start = true,
-		glow          = glow,
+		markdown         = markdown,
+		markdown_enabled = markdown_enabled,
 	}
 	for line in events {
 		ev, ok := protocol.parse_stream_event(line)
@@ -85,19 +88,8 @@ test_render_to_file :: proc(
 	return string(data)
 }
 
-fake_glow_render :: proc(text: string, width: int, color: bool) -> (string, client.Error) {
-	_ = width
-	_ = color
-	return fmt.aprintf("[glow] %s", strings.trim_space(text)), client.ok_error()
-}
-
-fake_glow_fail :: proc(text: string, width: int, color: bool) -> (string, client.Error) {
-	_, _, _ = text, width, color
-	return "", client.errorf("boom")
-}
-
 @(test)
-test_glow_renders_message_end_once :: proc(t: ^testing.T) {
+test_markdown_renders_message_end_once :: proc(t: ^testing.T) {
 	out := test_render_to_file(
 		t,
 		{
@@ -107,43 +99,26 @@ test_glow_renders_message_end_once :: proc(t: ^testing.T) {
 			`{"type":"message_end","message_id":"m1","content":[{"type":"text","text":"hello world\n"}]}`,
 		},
 		.Live,
-		Glow_Config{enabled = true, render = fake_glow_render},
+		apmarkdown.Options{},
 	)
 	// delta 不上屏，只在 message_end 渲染一次。
-	testing.expect(t, strings.contains(out, "● [glow] hello world"))
+	testing.expect(t, strings.contains(out, "● hello world\n"))
 	testing.expect_value(t, strings.count(out, "hello world"), 1)
 }
 
 @(test)
-test_glow_renders_history_message :: proc(t: ^testing.T) {
+test_markdown_renders_history_message :: proc(t: ^testing.T) {
 	out := test_render_to_file(
 		t,
 		{
 			`{"type":"user_message","content":"do it"}`,
-			`{"type":"message_end","message_id":"m1","content":[{"type":"text","text":"answer\n"}]}`,
+			`{"type":"message_end","message_id":"m1","content":[{"type":"text","text":"# answer\n"}]}`,
 		},
 		.History,
-		Glow_Config{enabled = true, render = fake_glow_render},
+		apmarkdown.Options{},
 	)
 	testing.expect(t, strings.contains(out, "› do it"))
-	testing.expect(t, strings.contains(out, "● [glow] answer"))
-}
-
-@(test)
-test_glow_failure_falls_back_to_raw_once :: proc(t: ^testing.T) {
-	out := test_render_to_file(
-		t,
-		{
-			`{"type":"message_end","message_id":"m1","content":[{"type":"text","text":"hello\n"}]}`,
-			`{"type":"message_end","message_id":"m2","content":[{"type":"text","text":"world\n"}]}`,
-		},
-		.Live,
-		Glow_Config{enabled = true, render = fake_glow_fail},
-	)
-	testing.expect(t, strings.contains(out, "● hello"))
-	testing.expect(t, strings.contains(out, "● world"))
-	// 第一次失败后关闭本进程内的 glow，不再重复报错。
-	testing.expect_value(t, strings.count(out, "glow failed"), 1)
+	testing.expect(t, strings.contains(out, "● # answer\n"))
 }
 
 @(test)
@@ -472,7 +447,7 @@ test_write_osc52_to_file :: proc(t: ^testing.T) {
 	testing.expect_value(t, string(data), "\x1b]52;c;aGk=\x1b\\")
 }
 
-// /copy 用原始 Markdown，而不是 glow 渲染结果；空消息不覆盖上一条。
+// /copy 用原始 Markdown，而不是渲染结果；空消息不覆盖上一条。
 @(test)
 test_render_tracks_last_assistant_text :: proc(t: ^testing.T) {
 	dir := test_temp_dir("last_text")
@@ -496,7 +471,7 @@ test_render_tracks_last_assistant_text :: proc(t: ^testing.T) {
 		color         = false,
 		project       = &project,
 		at_line_start = true,
-		glow          = Glow_Config{enabled = true, render = fake_glow_render},
+		markdown_enabled = true,
 	}
 	defer {
 		if len(r.last_assistant_text) > 0 {

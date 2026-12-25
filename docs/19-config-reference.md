@@ -33,7 +33,7 @@ $AP_CONFIG/settings.jsonc
 | `context_reserve_percent` | `5` | 余量占窗口的百分比，取值 0 到 100 |
 | `handoff_max_tokens` | `16384` | 生成交接文档那次调用的输出上限 |
 | `reasoning_effort` | `max` | 思考强度兼开关：`none` 关闭，`low`/`high`/`max` 开启；空字符串表示不发送 |
-| `tui.enable_glow` | `false` | `ap-tui` 是否用外部 `glow` 渲染 assistant 文本 |
+| `tui.enable_markdown` | `false` | `ap-tui` 是否渲染 assistant 的 Markdown 文本（`tui.enable_glow` 为兼容别名） |
 
 ## 规则
 
@@ -106,12 +106,12 @@ target  = 1048576 - 65536 - 52428 = 930412
 ```json
 {
   "tui": {
-    "enable_glow": true
+    "enable_markdown": true
   }
 }
 ```
 
-开启后，`ap-tui` 把 assistant 的 Markdown 文本交给 `glow` 渲染后再显示，工具调用和工具结果不受影响。`glow` 是 Charm 的终端 Markdown 渲染器（[首页](https://github.com/charmbracelet/glow)），必须自行安装并在 `PATH` 中；调用失败时退回原始文本，并在本次进程内关闭 glow。详细行为见 [终端界面 ap-tui](10-tui.md)。
+开启后，`ap-tui` 用内置的 CommonMark 渲染器显示 assistant 的 Markdown 文本，工具调用和工具结果不受影响。旧配置 `tui.enable_glow` 仍作为别名生效，无需外部 `glow` 程序；两者同时存在时以 `enable_markdown` 为准。详细行为见 [终端界面 ap-tui](10-tui.md)。
 
 ## 图片
 

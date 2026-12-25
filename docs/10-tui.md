@@ -52,28 +52,28 @@
 
 工具输出不在终端渲染，只保留命令行、耗时和结果状态。完整结果在 transcript 里，需要时用 [浏览器界面](11-web.md) 查看。
 
-## Markdown 渲染（glow）
+## Markdown 渲染
 
-[glow](https://github.com/charmbracelet/glow) 是一个终端 Markdown 渲染器。`ap-tui` 不内置渲染，而是调用 `PATH` 中的 `glow` 命令渲染 assistant 的 Markdown。
+`ap-tui` 使用独立的 `ap-markdown` 包渲染 Markdown：基于 Odin `vendor:commonmark` 解析 CommonMark，自行把 AST 排版成终端文本，不需要安装外部程序。想单独查看渲染效果，可运行 `./build/ap-markdown <file.md>`，或从 stdin 读取；支持 `-w/--width` 指定折行宽度、`--color`/`--no-color` 控制颜色。
 
-默认情况下，assistant 文本按模型返回的原始文本显示。想让 Markdown 经过 `glow` 渲染，在 `$AP_CONFIG/settings.json` 里开启：
+默认情况下，assistant 文本按模型返回的原始文本显示。想让 Markdown 渲染后再显示，在 `$AP_CONFIG/settings.json` 里开启：
 
 ```json
 {
   "tui": {
-    "enable_glow": true
+    "enable_markdown": true
   }
 }
 ```
 
-`tui` 段只由 `ap-tui` 读取，`ap` 和 `magi` 会忽略它。`glow` 需要自行安装并能在 `PATH` 中找到，安装方式见 [glow 首页](https://github.com/charmbracelet/glow)。
+`tui` 段只由 `ap-tui` 读取，`ap` 和 `magi` 会忽略它。旧配置 `tui.enable_glow` 仍作为别名生效；两者同时出现时以 `enable_markdown` 为准。
 
 开启后的行为：
 
-- assistant 文本等到消息完整结束后再交给 `glow` 渲染，因此不再逐 token 流式出现。工具调用和工具状态仍然实时显示。
-- 终端可查询宽度时，渲染宽度跟随终端宽度；否则用 glow 的默认宽度。
-- `--no-color` 或 `NO_COLOR` 生效时，`glow` 使用无色样式。
-- `glow` 不存在或渲染失败时，退回原始文本，并在本次 `ap-tui` 进程内关闭 glow，不会影响会话和工具执行。
+- assistant 文本等到消息完整结束后再渲染，因此不再逐 token 流式出现。工具调用和工具状态仍然实时显示。
+- 支持标题、段落、强调、行内代码、围栏代码块、列表、引用、分隔线、GFM 表格、链接和图片占位；表格按列宽折行并对齐（`| :---: |` 等对齐语法生效），列宽按终端宽度分配；链接在支持 OSC 8 的终端里可点击，危险协议（`javascript:`、`data:`）不生成链接；原始 HTML 按纯文本显示。
+- 终端可查询宽度时，正文按终端宽度减 2 折行并保留列表缩进；历史重放不折行。
+- `--no-color` 或 `NO_COLOR` 生效时输出无色样式。
 
 工具输出仍然不在终端渲染，见上一节。
 
@@ -117,7 +117,7 @@
 | `/help` | 显示命令列表 |
 | `/quit`、`/exit`、`/q` | 退出 |
 
-`/copy` 复制的是模型返回的原始 Markdown，不是开启 glow 后的渲染结果。它通过 OSC 52 序列把文本交给终端，由终端写入剪贴板，因此终端和终端复用器需要支持 OSC 52（例如 Windows Terminal、Ghostty、iTerm2；tmux 需要 `set-clipboard on`）。stdout 不是终端时 `/copy` 只提示无法复制。复制成功与否由终端决定，`ap-tui` 只负责发出序列。每个进程内的复制目标都是最近一条有正文的 assistant 消息，即使随后切换到了新会话。
+`/copy` 复制的是模型返回的原始 Markdown，不是开启 Markdown 渲染后的结果。它通过 OSC 52 序列把文本交给终端，由终端写入剪贴板，因此终端和终端复用器需要支持 OSC 52（例如 Windows Terminal、Ghostty、iTerm2；tmux 需要 `set-clipboard on`）。stdout 不是终端时 `/copy` 只提示无法复制。复制成功与否由终端决定，`ap-tui` 只负责发出序列。每个进程内的复制目标都是最近一条有正文的 assistant 消息，即使随后切换到了新会话。
 
 未知命令的判定规则：
 
@@ -145,7 +145,7 @@
 - 运行中按 Ctrl+C 取消正在跑的这一轮并回到输入框，1 秒内再按一次直接退出 `ap-tui`。
 - 不显示 reasoning，也没有 token 或 usage 状态行。
 - 不显示工具输出，需要看结果时去 web 界面或 transcript。
-- 开启 `tui.enable_glow` 后，assistant 文本在消息结束后才出现，不再实时流式输出。
+- 开启 `tui.enable_markdown` 后，assistant 文本在消息结束后才出现，不再实时流式输出。
 - `/copy` 不检查终端是否真的写入了剪贴板；部分终端对 OSC 52 有长度上限，超长消息可能被静默丢弃。
 - 输入框没有持久化 history、选中、撤销和鼠标支持。补全只覆盖斜杠命令；history 只在当前进程内保留。
 - 终端缩放可能导致编辑块错位。下一次按键重绘时会按新尺寸重新布局。

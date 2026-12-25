@@ -15,6 +15,6 @@
   "handoff_max_tokens": 16384,
   "reasoning_effort": "max",
   "tui": {
-    "enable_glow": false
+    "enable_markdown": false
   }
 }

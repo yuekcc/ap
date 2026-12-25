@@ -183,7 +183,7 @@ run :: proc(args: []string) -> int {
 			color = color,
 			project = &project,
 			at_line_start = true,
-			glow = {enabled = tui_settings.enable_glow},
+			markdown_enabled = tui_settings.enable_markdown,
 		},
 	}
 
@@ -232,10 +232,9 @@ run :: proc(args: []string) -> int {
 	}
 	defer input_destroy(&input)
 
-	// 实时渲染才拿得到真实终端宽度；历史重放发生在 input 初始化之前，
-	// 使用 glow 自己的默认宽度。
+	// 实时渲染才拿得到真实终端宽度；历史重放发生在 input 初始化之前，不折行。
 	if cols, _ := lineedit.line_editor_terminal_size(&input.editor); cols > 20 {
-		app.renderer.glow.width = cols - 2
+		app.renderer.markdown.width = cols - 2
 	}
 
 	run_input_loop(&app, &input, &cancel)

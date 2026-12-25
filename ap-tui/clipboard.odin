@@ -34,7 +34,7 @@ write_osc52 :: proc(out: ^os.File, text: string) -> client.Error {
 	return client.ok_error()
 }
 
-// /copy 复制最后一条 assistant 消息的原始 Markdown（不是 glow 渲染后的
+// /copy 复制最后一条 assistant 消息的原始 Markdown（不是渲染后的
 // 文本），便于粘贴到编辑器或别的会话里。
 copy_last_message :: proc(app: ^App) {
 	text := app.renderer.last_assistant_text

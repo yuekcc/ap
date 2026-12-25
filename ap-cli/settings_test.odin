@@ -56,7 +56,7 @@ test_settings_tui_section_is_accepted :: proc(t: ^testing.T) {
 	defer os.remove_all(dir)
 	settings_write_file(
 		fmt.tprintf("%s/settings.json", dir),
-		`{"model":"m","api_key":"k","tui":{"enable_glow":true}}`,
+		`{"model":"m","api_key":"k","tui":{"enable_markdown":true}}`,
 	)
 	_, err := load_settings(dir)
 	testing.expect_value(t, err.kind, apcore.Error_Kind.None)

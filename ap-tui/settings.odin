@@ -9,7 +9,7 @@ import "core:os"
 // settings.json 由 ap-cli 负责校验；ap-tui 只读取自己的 tui 段。
 // 其他字段的取值错误留给 ap 子进程报错，TUI 不重复实现整套配置规则。
 Tui_Settings :: struct {
-	enable_glow: bool,
+	enable_markdown: bool,
 }
 
 // 返回的 warning 非空时由调用方在 banner 之后展示。读取失败不阻止启动：
@@ -52,16 +52,19 @@ load_tui_settings :: proc(config_dir: string) -> (settings: Tui_Settings, warnin
 		return {}, fmt.tprintf("ap-tui: %s: \"tui\" must be an object", path)
 	}
 
-	glow_value, glow_exists := tui_obj["enable_glow"]
-	if !glow_exists {
+	markdown_value, markdown_exists := tui_obj["enable_markdown"]
+	if !markdown_exists {
+		markdown_value, markdown_exists = tui_obj["enable_glow"]
+	}
+	if !markdown_exists {
 		return {}, ""
 	}
-	#partial switch v in glow_value {
+	#partial switch v in markdown_value {
 	case json.Null:
 		return {}, ""
 	case json.Boolean:
-		return Tui_Settings{enable_glow = bool(v)}, ""
+		return Tui_Settings{enable_markdown = bool(v)}, ""
 	case:
-		return {}, fmt.tprintf("ap-tui: %s: \"tui.enable_glow\" must be a boolean", path)
+		return {}, fmt.tprintf("ap-tui: %s: \"tui.enable_markdown\" must be a boolean", path)
 	}
 }
