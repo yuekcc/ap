@@ -50,9 +50,9 @@ check_imports() {
 				[ "$rest" = "$t" ] && continue
 				path=${rest%%\"*}
 				case "$path" in
-				core:* | base:* | vendor:* | ../ap-core/client | ../ap-core/protocol | ../lineedit) ;;
+				core:* | base:* | vendor:* | ../ap-core/client | ../ap-core/protocol | ../lineedit | ../ap-markdown) ;;
 				*)
-					echo "check-deps: $f: ap-tui 不允许 import \"$path\"（只允许 ap-core/client、ap-core/protocol、lineedit）"
+					echo "check-deps: $f: ap-tui 不允许 import \"$path\"（只允许 ap-core/client、ap-core/protocol、lineedit、ap-markdown）"
 					fail=1
 					;;
 				esac
@@ -158,6 +158,27 @@ check_imports() {
 				core:* | base:* | vendor:* | ../ap-core | ../ap-core/platform) ;;
 				*)
 					echo "check-deps: $f: magi 不允许 import \"$path\"（只允许 apcore、platform）"
+					fail=1
+					;;
+				esac
+				;;
+			esac
+		done <"$f"
+	done
+
+	for f in ap-markdown/*.odin; do
+		[ -f "$f" ] || continue
+		while IFS= read -r line; do
+			t=${line#"${line%%[![:space:]]*}"}
+			case "$t" in
+			import\ *)
+				rest=${t#*\"}
+				[ "$rest" = "$t" ] && continue
+				path=${rest%%\"*}
+				case "$path" in
+				core:* | base:* | vendor:*) ;;
+				*)
+					echo "check-deps: $f: ap-markdown 不允许 import 本地包 \"$path\"（只允许 core:/base:/vendor:）"
 					fail=1
 					;;
 				esac
@@ -413,6 +434,15 @@ if $self_test; then
 	if check_imports >/dev/null 2>&1; then
 		rm -f "$probe"
 		echo "check-deps: self-test 失败：ap-tray 依赖本地包没有被检出"
+		exit 1
+	fi
+	rm -f "$probe"
+
+	probe=ap-markdown/__check_deps_probe.odin
+	printf '%s\n' 'package apmarkdown' '' 'import "../ap-tui"' >"$probe"
+	if check_imports >/dev/null 2>&1; then
+		rm -f "$probe"
+		echo "check-deps: self-test 失败：ap-markdown 依赖本地包没有被检出"
 		exit 1
 	fi
 	rm -f "$probe"

@@ -19,7 +19,7 @@ ap 是用 Odin 写的 coding agent。`ap` 本体是一次性 CLI：一条提示�
 ## 构建与测试
 
 ```sh
-./build.sh                 # 构建前端并编译四个通用入口（Windows 另含 ap-tray）
+./build.sh                 # 构建前端并编译五个通用入口（Windows 另含 ap-tray）
 ./test.sh                  # 全部 Odin 测试 + tools/check-deps.sh
 tools/check-deps.sh        # 只检查包边界
 tools/check-deps.sh --self-test   # 验证检查器本身能抓到违规
@@ -36,6 +36,7 @@ odin test ap-cli -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=fals
 odin test ap-web -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=false
 odin test magi -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=false
 odin test lineedit -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=false
+odin test ap-markdown -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=false
 odin test ap-tray -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=false
 ```
 
@@ -47,7 +48,7 @@ odin test ap-tray -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=fal
 
 | 包 | 职责 | 关键禁止 |
 | --- | --- | --- |
-| `cmd/ap`、`cmd/ap-tui`、`cmd/ap-web`、`cmd/ap-tray`、`cmd/magi-cli` | 只放 `main`，调用对应库的 `run` | 不承载业务逻辑 |
+| `cmd/ap`、`cmd/ap-tui`、`cmd/ap-web`、`cmd/ap-tray`、`cmd/magi-cli`、`cmd/ap-markdown` | 只放 `main`，调用对应库的 `run` 或 `Render` | 不承载业务逻辑 |
 | `ap-cli`（`apcli`） | CLI adapter 与组装根：argv、环境变量、`settings.json`、agent、技能、prompt、输出、退出码、信号 | 不直接 import `ap-core/engine` |
 | `ap-cli/tools`（`aptools`） | 内置工具的实现、工具配置与进程树 | 不 import `apcore`、`engine` |
 | `ap-cli/skills`（`apskills`） | 技能发现、frontmatter、提示词块 | 不 import `apcore`、`engine`、`aptools` |
@@ -57,7 +58,8 @@ odin test ap-tray -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=fal
 | `ap-core/platform` | 路径、project/session、blob、JSON/文本、进程树、取消 token | 不 import 任何本地包 |
 | `ap-core/protocol` | 事件 schema 与 wire 常量、宽松解析、行分帧、usage | 只依赖 `core:` |
 | `ap-core/client` | 前端 kit：spawn、逐行泵、取消、只读 session | 不 import engine 或 `apcore` |
-| `ap-tui`、`ap-web` | 前端库，提供 `run` | 本地包只允许 `ap-core/client`、`ap-core/protocol`；`ap-tui` 另可用 `lineedit`；不互相 import |
+| `ap-tui`、`ap-web` | 前端库，提供 `run` | 本地包只允许 `ap-core/client`、`ap-core/protocol`；`ap-tui` 另可用 `lineedit`、`ap-markdown`；不互相 import |
+| `ap-markdown`、`lineedit` | 独立库：终端 Markdown 渲染、行编辑器 | 只允许 `core:`/`base:`/`vendor:`；不依赖 ap 的其余包 |
 | `magi` | 三角色投票 CLI：参数、输入、提示词、并行 session、一票否决 | 不直接 import `ap-core/engine`、`ap-cli` 或前端；不执行工具 |
 | `ap-tray`（`aptray`） | Windows 托盘：图标、菜单、启动与结束 `ap-web.exe` | 只允许 `core:`/`base:`/`vendor:`；不 import ap-core、前端或 `ap-web` |
 | `lineedit` | 独立行编辑器：decoder、editor、layout、render、history、transport | 不 import 任何 ap 本地包；只允许 `core:`/`base:`/`vendor:` |
@@ -98,7 +100,8 @@ odin test ap-tray -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=fal
 | 事件 schema | `ap-core/protocol/schema.odin`、`parse.odin`、`engine/transcript.odin` | `docs/react-loop-and-session.md`、`docs/integration.md`、TUI/Web 解析与测试；破坏性变更要升 `SCHEMA_VERSION` |
 | 恢复或 fork | `ap-core/engine/session.odin`、`transcript.odin` | `docs/react-loop-and-session.md`、崩溃恢复测试 |
 | SDK 门面 | `ap-core/sdk.odin` | `sdk_test.odin`、`docs/architecture.md` |
-| TUI | `ap-tui/` | `docs/tui.md`、`tui_test.odin` |
+| TUI | `ap-tui/` | `docs/10-tui.md`、`docs/internal/tui.md`、`tui_test.odin` |
+| Markdown 渲染 | `ap-markdown/`、`cmd/ap-markdown/` | `docs/10-tui.md`、`docs/internal/tui.md`、`docs/internal/architecture.md`、`docs/internal/dependencies.md`、`markdown_test.odin` |
 | 行编辑器 | `lineedit/` | `lineedit/*_test.odin`、`docs/internal/lineedit.md` |
 | Web 后端 | `ap-web/server.odin`、`api.odin`、`sse.odin`、`runner.odin` | `docs/web.md`、对应 `*_test.odin` |
 | Web 前端 | `ap-web/frontend/`、`ap-web/index.html` | 本地重新生成 `ap-web/dist/`（不提交），跑 `npm --prefix ap-web test`；不要手改 `dist/`；图标是 `data-icon` 占位，由 `build.mjs` 从 `bootstrap-icons` 内联 |

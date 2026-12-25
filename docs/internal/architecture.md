@@ -25,7 +25,7 @@ ap 本体只有一条控制流。一个 turn 内按顺序执行 step 和工具�
 
 | 模块 | 负责 | 明确不做 |
 | --- | --- | --- |
-| `cmd/*` | 解析后调用对应库的 `run` | 不承载业务逻辑 |
+| `cmd/*` | 解析后调用对应库的 `run`（`cmd/ap-markdown` 是预览程序，调用 `apmarkdown.Render`） | 不承载业务逻辑 |
 | `ap-cli`（`apcli`） | argv、环境发现、`settings.json(c)`、agent 定义、prompt sections、输出、退出码、信号、组装 | 不 import engine，不含 loop 或 provider |
 | `ap-cli/tools`（`aptools`） | 两个内置工具、`Tool_Config` 与进程树 | 不写 transcript 事件，不控制 loop |
 | `ap-cli/skills`（`apskills`） | 技能发现、frontmatter、提示词块、`--list-skills` | 不执行技能正文 |
@@ -36,6 +36,7 @@ ap 本体只有一条控制流。一个 turn 内按顺序执行 step 和工具�
 | `ap-core/protocol` | 事件 schema 与 wire 常量、宽松解析、`Line_Reader`、usage | 不 import 任何本地包，不含 IO、路径或 agent 逻辑 |
 | `ap-core/client` | spawn、拼 argv、逐行泵、取消、只读 project/session/blob、历史展示辅助 | 不 import engine 或 `apcore` 根包，不含 agent |
 | `ap-tui`（`aptui`） | 终端渲染、输入、编辑器、按键、terminal 控制、历史重放 | 不 import engine 或 platform，不含 agent |
+| `ap-markdown`（`apmarkdown`） | 终端 Markdown 渲染：解析 CommonMark 并生成 ANSI 文本 | 只依赖标准库，不知道 TUI 或 ap 事件 |
 | `ap-web`（`apweb`） | HTTP/1.1、SSE、API、turn runner、前端资源、目录选择 | 不 import engine 或 platform，不含 agent |
 | `ap-tray`（`aptray`） | Windows 托盘：图标、菜单、启动与结束 `ap-web.exe` | 只用标准库，不 import ap-core、前端或 `ap-web` |
 | `magi` | 三角色提示词、并行 session、投票聚合、一票否决、输出 | 不 import engine 或 `ap-cli`，不执行工具 |
@@ -64,6 +65,7 @@ flowchart TD
         C_WEB["cmd/ap-web"]
         C_TRAY["cmd/ap-tray"]
         C_MAGI["cmd/magi-cli"]
+        C_MD["cmd/ap-markdown"]
     end
 
     subgraph FRONT["前端库"]
@@ -89,12 +91,14 @@ flowchart TD
     end
 
     LIB["lineedit<br/>独立库，只依赖标准库"]
+    MD["ap-markdown · apmarkdown<br/>独立库，只依赖标准库"]
 
     C_AP --> APCLI
     C_TUI --> APTUI
     C_WEB --> APWEB
     C_TRAY --> APTRAY
     C_MAGI --> MAGI
+    C_MD --> MD
 
     APCLI --> APCORE
     APCLI --> APTOOLS
@@ -125,11 +129,12 @@ flowchart TD
     APTUI --> CLIENT
     APTUI --> PROTO
     APTUI --> LIB
+    APTUI --> MD
     APWEB --> CLIENT
     APWEB --> PROTO
 ```
 
-图上没有画出的本地 import 边都是禁止的。`lineedit` 不参与 ap 的宿主依赖图，`ap-web` 不能用它；`ap-tray` 只依赖标准库，不参与库依赖图；`platform` 与 `protocol` 的本地依赖为空，叶子方向只到 `core:`、`base:`、`vendor:`。
+图上没有画出的本地 import 边都是禁止的。`lineedit` 与 `ap-markdown` 不参与 ap 的宿主依赖图，`ap-web` 不能用它们；`ap-tray` 只依赖标准库，不参与库依赖图；`ap-markdown`、`lineedit`、`platform` 与 `protocol` 的本地依赖为空，叶子方向只到 `core:`、`base:`、`vendor:`。
 
 维持这条方向的五条规则：
 

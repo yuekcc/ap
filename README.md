@@ -24,7 +24,7 @@ ap 是一个用 [Odin](https://odin-lang.org/) 写的命令行 coding agent。�
 ./build.sh
 ```
 
-脚本会用 `npm --prefix ap-web run build` 重新生成 `ap-web/dist`，再编译四个通用入口。产物在 `build/`：`ap`、`ap-tui`、`ap-web`、`magi-cli`；Windows 为对应的 `.exe`，并额外编译 `ap-tray.exe`。
+脚本会用 `npm --prefix ap-web run build` 重新生成 `ap-web/dist`，再编译五个通用入口。产物在 `build/`：`ap`、`ap-tui`、`ap-web`、`magi-cli`、`ap-markdown`；Windows 为对应的 `.exe`，并额外编译 `ap-tray.exe`。`ap-markdown` 是终端 Markdown 渲染预览程序，用法见 [终端界面 ap-tui](docs/10-tui.md)。
 
 配置并运行：
 

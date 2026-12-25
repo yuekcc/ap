@@ -23,6 +23,7 @@ Odin 没有 Go 的 `internal` 机制。同仓库的相对 `import` 永远可达�
 | `ap-core/protocol/` | `protocol` | 事件 schema 与 wire 常量、宽松解析、`Line_Reader`、usage |
 | `ap-core/client/` | `client` | 前端 kit：spawn、逐行泵、取消、只读 project/session/blob、历史展示辅助 |
 | `ap-tui/` | `aptui` | 终端前端库：参数、agent 调度、渲染、输入、编辑器、按键、终端控制 |
+| `ap-markdown/` | `apmarkdown` | 终端 Markdown 渲染器：用 `vendor:commonmark` 解析并生成 ANSI 文本；只依赖标准库 |
 | `lineedit/` | `lineedit` | 独立行编辑器：decoder、editor、layout、render、history、transport；不依赖 ap 本地包，可整体迁出 |
 | `ap-web/` | `apweb` | HTTP 与 SSE 前端库：server、api、sse、runner、assets、pickdir、net |
 | `ap-tray/` | `aptray` | Windows 托盘：图标、菜单、启动与结束同目录 `ap-web.exe`；只依赖标准库 |
@@ -39,7 +40,8 @@ Odin 没有 Go 的 `internal` 机制。同仓库的相对 `import` 永远可达�
 | 扫描的文件 | 允许的 import 路径 |
 | --- | --- |
 | `ap-web/*.odin` | `core:`、`base:`、`vendor:`、`../ap-core/client`、`../ap-core/protocol` |
-| `ap-tui/*.odin` | `core:`、`base:`、`vendor:`、`../ap-core/client`、`../ap-core/protocol`、`../lineedit` |
+| `ap-tui/*.odin` | `core:`、`base:`、`vendor:`、`../ap-core/client`、`../ap-core/protocol`、`../lineedit`、`../ap-markdown` |
+| `ap-markdown/*.odin` | `core:`、`base:`、`vendor:` |
 | `ap-core/client/*.odin` | `core:`、`base:`、`vendor:`、`../platform`、`../protocol` |
 | `ap-cli/*.odin` | `core:`、`base:`、`vendor:`、`../ap-core`、`../ap-core/platform`、`../ap-core/protocol`、`../ap-core/tool`、`tools`、`skills` |
 | `ap-cli/tools/*.odin` | `core:`、`base:`、`vendor:`、`../../ap-core/tool`、`../../ap-core/platform`、`../../ap-core/protocol` |
@@ -63,7 +65,8 @@ Odin 没有 Go 的 `internal` 机制。同仓库的相对 `import` 永远可达�
 - `ap-core/engine` 不能 import `apcore`、`ap-cli`、`ap-cli/tools` 或 `ap-cli/skills`。engine 不认识应用层。
 - `ap-core/tool` 不能 import engine，也不能反向依赖具体工具实现。它只定义契约与执行管线。
 - `ap-tui` 与 `ap-web` 不能 import `ap-core/engine`、`ap-core/platform`、`apcore` 根包、`ap-cli` 或彼此。前端只通过进程协议和 `ap-core/client` 工作。
-- `ap-tui` 可以用 `lineedit` 做行编辑；`ap-web` 不允许 import `lineedit`。
+- `ap-tui` 可以用 `lineedit` 做行编辑，也可以用 `ap-markdown` 做 Markdown 渲染；`ap-web` 不允许 import `lineedit` 或 `ap-markdown`。
+- `ap-markdown` 是独立渲染库，不依赖 ap 的其余包；`cmd/ap-markdown` 是它的终端预览程序。
 - `magi` 不能 import `ap-core/engine`、`ap-cli`、`ap-core/client` 或前端。它是 `apcore` 的第二个宿主，不与 CLI 共享代码。
 - `ap-tray` 是 Windows 专用的小型启动器，只允许标准库。它不能 import `ap-core`、前端库或 `ap-web`；与 `ap-web.exe` 的交互只通过进程和命令行完成。
 
@@ -100,7 +103,7 @@ odin build cmd/ap-tui -out:<tmp> -export-dependencies:json -export-dependencies-
 
 ### `--self-test` 验证什么
 
-自检临时写入七个探针文件，每次只写一个，跑完立即删除：
+自检临时写入八个探针文件，每次只写一个，跑完立即删除：
 
 | 探针 | 写入的违规 import |
 | --- | --- |
@@ -111,8 +114,9 @@ odin build cmd/ap-tui -out:<tmp> -export-dependencies:json -export-dependencies-
 | `ap-core/engine/__check_deps_probe.odin` | `../../ap-cli/tools` |
 | `lineedit/__check_deps_probe.odin` | `../ap-core` |
 | `ap-tray/__check_deps_probe.odin` | `../ap-core` |
+| `ap-markdown/__check_deps_probe.odin` | `../ap-tui` |
 
-每个探针都必须让 import 扫描失败。只要有一个探针通过，自检就报失败并以 1 退出。七个都检出后，脚本打印 `check-deps: self-test 通过` 并以 0 退出。`ap-web` 的 `../lineedit` 探针验证只有 `ap-tui` 被允许使用 `lineedit`。
+每个探针都必须让 import 扫描失败。只要有一个探针通过，自检就报失败并以 1 退出。八个都检出后，脚本打印 `check-deps: self-test 通过` 并以 0 退出。`ap-web` 的 `../lineedit` 探针验证只有 `ap-tui` 被允许使用 `lineedit`。
 
 自检只验证 import 扫描能抓到禁止的边。它不验证编译文件清单，也不能替代一次正常的 `tools/check-deps.sh`。自检期间探针文件短暂存在于源码树，正常运行不会写入任何源文件。
 

@@ -33,7 +33,8 @@ odin build ../cmd/ap -out:ap$ext -vet "${FLAGS[@]}"
 odin build ../cmd/ap-tui -out:ap-tui$ext -vet "${FLAGS[@]}"
 odin build ../cmd/ap-web -out:ap-web$ext -vet "${FLAGS[@]}"
 odin build ../cmd/magi-cli -out:magi-cli$ext -vet "${FLAGS[@]}"
-built="${out}/ap$ext ${out}/ap-tui$ext ${out}/ap-web$ext ${out}/magi-cli$ext"
+odin build ../cmd/ap-markdown -out:ap-markdown$ext -vet "${FLAGS[@]}"
+built="${out}/ap$ext ${out}/ap-tui$ext ${out}/ap-web$ext ${out}/magi-cli$ext ${out}/ap-markdown$ext"
 
 # ap-tray 只支持 Windows，用 GUI subsystem 编译，避免启动时弹出控制台。
 case "$(uname -s)" in

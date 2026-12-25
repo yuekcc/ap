@@ -36,8 +36,8 @@ function Test-ImportRules {
         Get-Content $file | ForEach-Object {
             if ($_ -match '^\s*import\s+(?:[A-Za-z_]\w*\s+)?"([^"]+)"') {
                 $path = $Matches[1]
-                if ($path -notmatch '^(core:|base:|vendor:|\.\./ap-core/client$|\.\./ap-core/protocol$|\.\./lineedit$)') {
-                    Fail-Check ('{0}: ap-tui 不允许 import "{1}"（只允许 ap-core/client、ap-core/protocol、lineedit）' -f $file, $path)
+                if ($path -notmatch '^(core:|base:|vendor:|\.\./ap-core/client$|\.\./ap-core/protocol$|\.\./lineedit$|\.\./ap-markdown$)') {
+                    Fail-Check ('{0}: ap-tui 不允许 import "{1}"（只允许 ap-core/client、ap-core/protocol、lineedit、ap-markdown）' -f $file, $path)
                 }
             }
         }
@@ -98,6 +98,18 @@ function Test-ImportRules {
                 $path = $Matches[1]
                 if ($path -notmatch '^(core:|base:|vendor:|\.\./ap-core$|\.\./ap-core/platform$)') {
                     Fail-Check ('{0}: magi 不允许 import "{1}"（只允许 apcore、platform）' -f $file, $path)
+                }
+            }
+        }
+    }
+
+    Get-ChildItem "ap-markdown/*.odin" -ErrorAction SilentlyContinue | ForEach-Object {
+        $file = $_.FullName
+        Get-Content $file | ForEach-Object {
+            if ($_ -match '^\s*import\s+(?:[A-Za-z_]\w*\s+)?"([^"]+)"') {
+                $path = $Matches[1]
+                if ($path -notmatch '^(core:|base:|vendor:)') {
+                    Fail-Check ('{0}: ap-markdown 不允许 import 本地包 "{1}"（只允许 core:/base:/vendor:）' -f $file, $path)
                 }
             }
         }
@@ -268,6 +280,15 @@ if ($SelfTest) {
     Remove-Item $probe -Force
     if ($ok) {
         Write-Host "check-deps: self-test 失败：ap-tray 依赖本地包没有被检出" -ForegroundColor Red
+        exit 1
+    }
+
+    $probe = "ap-markdown/__check_deps_probe.odin"
+    Set-Content -Path $probe -Value "package apmarkdown`n`nimport `"../ap-tui`"" -Encoding utf8
+    $ok = Test-ImportRules-Bool
+    Remove-Item $probe -Force
+    if ($ok) {
+        Write-Host "check-deps: self-test 失败：ap-markdown 依赖本地包没有被检出" -ForegroundColor Red
         exit 1
     }
     Write-Host "check-deps: self-test 通过"
