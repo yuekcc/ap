@@ -63,10 +63,22 @@ description: 根据 git log 生成发布说明；用户要求写 release notes �
 模型根据 `description` 自己判断。你也可以在提示词里点名：
 
 ```text
-/release-notes 帮我生成 v1.2.0 的发布说明
+/skill:release-notes 帮我生成 v1.2.0 的发布说明
 ```
 
-如果 `/<skill_name>` 能完全匹配某个技能，模型会按该技能的 `SKILL.md` 执行。终端界面里的 `/new`、`/session`、`/copy`、`/help`、`/quit` 是界面命令，不是技能；其他 `/...` 会作为普通提示词发送。
+如果 `/skill:<name>` 能匹配某个技能（名字不区分大小写），模型会按该技能的 `SKILL.md` 执行。一行里 `/skill:` 后面的参数会附在展开文案之后。`disable-model-invocation: true` 的技能仍然可以这样手动调用。
+
+在 `ap-tui` 里输入 `/skill:<name> [参数]` 时，会先展开成：
+
+```text
+Use the `<name>` skill: read <location> first and follow it.
+
+<参数>
+```
+
+再交给 `ap`。启动横幅的 `[Skills]` 段列出当前项目能发现的技能名称，没有技能时显示 `(none)`。输入 `/skill:` 后按 Tab 可以补全全部技能名称。未知技能、缺少名字或未知的 `/...` 命令只在终端提示，不会发给模型。
+
+终端界面里的 `/new`、`/session`、`/copy`、`/help`、`/quit` 是界面命令，不是技能。在一次性命令行 `ap` 里，其他 `/...` 按普通提示词发送，由模型按 system prompt 的说明识别 `/skill:<name>`。
 
 ## 关闭技能
 

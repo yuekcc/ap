@@ -62,7 +62,7 @@ description: 根据 git log 生成发布说明；用户要求写 release notes �
 
 If a skill in <available_skills> applies to the current task, read its SKILL.md first. Use read_file with the path in <location>. Use bash if the file is large or if you must find a part of it. Then do the steps in the skill. If more than one skill applies, select the most accurate one. If no skill applies, do not read a skill. The skill can give a relative path. Make an absolute path from the directory of that SKILL.md before you use it.
 
-The user can also start a skill with /<skill_name>. If <skill_name> matches the name of a skill exactly, use that skill in the same way.
+The user can also start a skill with /skill:<skill_name>. If <skill_name> matches the name of a skill exactly, use that skill in the same way. A message that starts with "Use the `<skill_name>` skill: read <location> first and follow it." also selects that skill.
 
 <available_skills>
   <skill>
@@ -81,6 +81,27 @@ The user can also start a skill with /<skill_name>. If <skill_name> matches the 
 4. 只注入元数据，不注入正文。技能再多也只占清单的 token。
 5. agent 的工具白名单不参与发现。agent 既没有 `read_file` 也没有 `bash` 时，清单仍会注入，但它无法读取正文。需要技能时给该 agent 加上 `read_file`。
 6. `--no-skills` 时完全不扫描技能目录，也不注入「Available skills」小节。它只影响新 session 的提示词，不是安全边界。模型仍可用 `read_file` 或 `bash` 直接读取 `SKILL.md`。
+
+## 用户调用
+
+用户用 `/skill:<name> [参数]` 点名某个技能。展开文案由 `expand_skill_in` 生成，纯函数，只依赖传入的技能列表：
+
+```text
+Use the `<name>` skill: read <location> first and follow it.
+
+<参数>
+```
+
+约束：
+
+1. 前缀固定为 `/skill:`，区分大小写。名字不区分大小写，输出用技能的规范 `name`。
+2. `<location>` 使用 `/` 分隔，和提示词清单一致。
+3. 参数去掉首尾空白后附在展开文案后面，中间空一行；没有参数时只输出第一句。
+4. `disable-model-invocation: true` 的技能仍可由用户手动 `/skill:<name>` 调用。
+5. 空名字、名字不匹配、非 `/skill:` 前缀都不是有效调用。前端负责给出错误提示，不把未知技能发给模型。
+6. system prompt 的用户调用说明复用 `SKILL_USE_TEMPLATE` 的文案，让模型认识前端展开后的消息。
+
+`ap-cli/skills` 提供 `SKILL_PREFIX`、`SKILL_USE_TEMPLATE`、`find_skill`、`expand_skill_in` 和 `expand_skill`。`ap-tui` 不能 import `ap-cli/skills`，所以在 `ap-tui/skills.odin` 按同一份规则独立扫描和展开；改动本文件时要同步检查两处。
 
 ## 查看技能
 
@@ -109,4 +130,5 @@ ap --list-skills
 - [cli-and-config.md](cli-and-config.md)：`--list-skills` 与 `--no-skills` 在 CLI 中的处理顺序。
 - [context-management.md](context-management.md)：技能小节的完整顺序与 system prompt 组装。
 - [tools.md](tools.md)：`read_file` 与 `bash` 的读取边界。
-- [dependencies.md](dependencies.md)：`ap-cli/skills` 的 import 约束。
+- [dependencies.md](dependencies.md)：`ap-cli/skills` 的 import 约束与前端独立扫描说明。
+- [10-tui.md](../10-tui.md)：`ap-tui` 的启动技能列表、补全与 `/skill:` 交互。

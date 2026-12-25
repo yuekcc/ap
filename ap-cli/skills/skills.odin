@@ -14,9 +14,10 @@ import "core:strings"
 // 从两处发现：全局 `~/.agents/skills/<name>/`，项目 `<启动目录>/.agents/skills/<name>/`；
 // 同名时项目级覆盖全局级。
 //
-// 本模块产出两样东西：
+// 本模块产出三样东西：
 //   - skills_prompt_block()：拼进 system prompt 的 `<available_skills>` 块；
-//   - skills_brief()：`--list-skills` 的人读简表。
+//   - skills_brief()：`--list-skills` 的人读简表；
+//   - expand_skill()：把用户输入的 `/skill:<name>` 展开成「先读该技能再照做」。
 //
 // skill 不是工具：正文不直接注入，模型按提示用 read_file / bash 读取后再执行。
 
@@ -26,11 +27,28 @@ SKILL_FILE :: "SKILL.md"
 SKILLS_SUBDIR :: "skills"
 SKILLS_ASSETS_DIR :: ".agents"
 
+// 用户调用技能的前缀：`/skill:<name>`。
+SKILL_PREFIX :: "/skill:"
+
+// 展开后的提示词：要求模型先读 SKILL.md 再照做。
+SKILL_USE_TEMPLATE :: "Use the `%s` skill: read %s first and follow it."
+
 // 拼进 system prompt 的开场说明：何时读、怎么读、相对路径怎么解析。
 // 模型可见文本用英文并符合 ASD-STE100。
-SKILL_PROMPT_INTRO :: `If a skill in <available_skills> applies to the current task, read its SKILL.md first. Use read_file with the path in <location>. Use bash if the file is large or if you must find a part of it. Then do the steps in the skill. If more than one skill applies, select the most accurate one. If no skill applies, do not read a skill. The skill can give a relative path. Make an absolute path from the directory of that SKILL.md before you use it.
+SKILL_PROMPT_INTRO_HEAD :: `If a skill in <available_skills> applies to the current task, read its SKILL.md first. Use read_file with the path in <location>. Use bash if the file is large or if you must find a part of it. Then do the steps in the skill. If more than one skill applies, select the most accurate one. If no skill applies, do not read a skill. The skill can give a relative path. Make an absolute path from the directory of that SKILL.md before you use it.`
 
-The user can also start a skill with /<skill_name>. If <skill_name> matches the name of a skill exactly, use that skill in the same way.`
+// 用户调用说明复用 expand_skill 的文案，让模型认识前端展开后的提示词。
+// 纯函数：只依赖常量，不读环境或目录。
+skill_prompt_intro :: proc() -> string {
+	sample := fmt.tprintf(SKILL_USE_TEMPLATE, "<skill_name>", "<location>")
+	return fmt.tprintf(
+		`%s
+
+The user can also start a skill with /skill:<skill_name>. If <skill_name> matches the name of a skill exactly, use that skill in the same way. A message that starts with "%s" also selects that skill.`,
+		SKILL_PROMPT_INTRO_HEAD,
+		sample,
+	)
+}
 
 // ---- 类型 ----
 
@@ -108,7 +126,7 @@ skills_prompt_block :: proc(skills: []Skill) -> string {
 			continue
 		}
 		if !wrote_any {
-			strings.write_string(&b, SKILL_PROMPT_INTRO)
+			strings.write_string(&b, skill_prompt_intro())
 			strings.write_string(&b, "\n\n<available_skills>\n")
 			wrote_any = true
 		}
@@ -135,6 +153,60 @@ skills_brief :: proc(skills: []Skill) -> string {
 		fmt.sbprintf(&b, "%d. %s: %s\n", i + 1, skill.name, skill.description)
 	}
 	return strings.to_string(b)
+}
+
+// ---- 用户调用 ----
+
+// find_skill 按 name 查找技能，不区分大小写；找不到时返回 false。
+find_skill :: proc(skills: []Skill, name: string) -> (Skill, bool) {
+	for skill in skills {
+		if strings.equal_fold(name, skill.name) {
+			return skill, true
+		}
+	}
+	return {}, false
+}
+
+// expand_skill_in 把 `/skill:<name> [参数]` 展开成「先读该技能的 SKILL.md，再照做」；
+// 名字不匹配任何技能、缺少名字或文本不是该前缀时返回 false。
+// 纯函数：只依赖传入的 skills 列表，不重新扫描目录。
+expand_skill_in :: proc(skills: []Skill, text: string) -> (string, bool) {
+	trimmed := strings.trim_left_space(text)
+	if !strings.has_prefix(trimmed, SKILL_PREFIX) {
+		return "", false
+	}
+	rest := trimmed[len(SKILL_PREFIX):]
+	name := rest
+	params := ""
+	space := -1
+	for i in 0 ..< len(rest) {
+		if rest[i] == ' ' || rest[i] == '\t' || rest[i] == '\n' || rest[i] == '\r' {
+			space = i
+			break
+		}
+	}
+	if space >= 0 {
+		name = rest[:space]
+		params = strings.trim_space(rest[space + 1:])
+	}
+	if len(name) == 0 {
+		return "", false
+	}
+	skill, ok := find_skill(skills, name)
+	if !ok {
+		return "", false
+	}
+	location := platform.normalize_slashes(skill.location)
+	use := fmt.tprintf(SKILL_USE_TEMPLATE, skill.name, location)
+	if len(params) > 0 {
+		return fmt.tprintf("%s\n\n%s", use, params), true
+	}
+	return use, true
+}
+
+// expand_skill 用当前目录的默认技能列表展开 `/skill:<name>`。
+expand_skill :: proc(cwd, text: string) -> (string, bool) {
+	return expand_skill_in(discover_skills(cwd), text)
 }
 
 // ---- 目录发现 ----

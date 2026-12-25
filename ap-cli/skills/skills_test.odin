@@ -185,6 +185,8 @@ test_skills_prompt_block :: proc(t: ^testing.T) {
 	testing.expect(t, test_contains(block, "a &lt;b&gt; &amp; c"))
 	testing.expect(t, test_contains(block, "<location>C:/skills/bravo/SKILL.md</location>"))
 	testing.expect(t, test_contains(block, "read_file"))
+	testing.expect(t, test_contains(block, "/skill:<skill_name>"))
+	testing.expect(t, test_contains(block, "Use the `<skill_name>` skill: read <location> first and follow it."))
 }
 
 @(test)
@@ -212,6 +214,54 @@ test_skills_brief :: proc(t: ^testing.T) {
 		{name = "bravo", description = "does bravo", disable_model_invocation = true},
 	}
 	testing.expect_value(t, skills_brief(skills), "1. alpha: does alpha\n2. bravo: does bravo\n")
+}
+
+@(test)
+test_expand_skill_prefix :: proc(t: ^testing.T) {
+	skills := []Skill {
+		{name = "demo-skill", description = "demo", location = `C:\skills\demo-skill\SKILL.md`},
+		{name = "manual", description = "manual only", location = "C:/skills/manual/SKILL.md", disable_model_invocation = true},
+	}
+
+	expanded, ok := expand_skill_in(skills, "/skill:demo-skill do it")
+	testing.expect(t, ok)
+	testing.expect(t, test_contains(expanded, "Use the `demo-skill` skill"))
+	testing.expect(t, test_contains(expanded, "C:/skills/demo-skill/SKILL.md"))
+	testing.expect(t, test_contains(expanded, "do it"))
+
+	// 名字不区分大小写，前后空白不影响识别。
+	_, folded_ok := expand_skill_in(skills, "/skill:DEMO-SKILL")
+	testing.expect(t, folded_ok)
+	no_args, no_args_ok := expand_skill_in(skills, "  /skill:demo-skill")
+	testing.expect(t, no_args_ok)
+	testing.expect(t, !test_contains(no_args, "follow it.\n\n"))
+
+	// disable-model-invocation 的技能仍然可以手动 /skill: 调用。
+	_, manual_ok := expand_skill_in(skills, "/skill:manual")
+	testing.expect(t, manual_ok)
+
+	// 非 /skill: 前缀、空名字、未知技能都返回 false。
+	_, other_ok := expand_skill_in(skills, "/demo-skill")
+	testing.expect(t, !other_ok)
+	_, bare_ok := expand_skill_in(skills, "skill:demo-skill")
+	testing.expect(t, !bare_ok)
+	_, empty_ok := expand_skill_in(skills, "/skill:")
+	testing.expect(t, !empty_ok)
+	_, missing_ok := expand_skill_in(skills, "/skill:nope")
+	testing.expect(t, !missing_ok)
+}
+
+@(test)
+test_expand_skill_discovers_from_cwd :: proc(t: ^testing.T) {
+	dir := test_temp_dir("skill-expand")
+	defer test_cleanup(dir)
+
+	skills_dir := fmt.tprintf("%s/%s/%s", dir, SKILLS_ASSETS_DIR, SKILLS_SUBDIR)
+	make_skill_dir(skills_dir, "demo-skill", "demo-skill", "demo", "step 1")
+
+	expanded, ok := expand_skill(dir, "/skill:demo-skill")
+	testing.expect(t, ok)
+	testing.expect(t, test_contains(expanded, "demo-skill/SKILL.md"))
 }
 
 test_temp_dir :: proc(prefix: string) -> string {
